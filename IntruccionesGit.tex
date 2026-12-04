@@ -1,0 +1,113 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+
+% Configuración de colores y bloques de código
+\definecolor{codebg}{rgb}{0.95,0.95,0.96}
+\definecolor{codegray}{rgb}{0.4,0.4,0.4}
+\definecolor{keywordcolor}{rgb}{0.1,0.3,0.7}
+
+\lstset{
+	backgroundcolor=\color{codebg},
+	basicstyle=\ttfamily\small,
+	breaklines=true,
+	frame=single,
+	rulecolor=\color{codegray!40},
+	keywordstyle=\color{keywordcolor}\bfseries,
+	showstringspaces=false,
+	tabsize=2,
+	literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1
+}
+
+\title{\textbf{Guía de Solución de Errores en Git y Configuración de Firma GPG en RStudio (Windows)}}
+\author{Crise}
+\date{\today}
+
+\begin{document}
+	
+	\maketitle
+	
+	\section{Problema 1: Archivo de bloqueo (\texttt{index.lock})}
+	\textbf{Error:} \texttt{fatal: Unable to create '.../.git/index.lock': File exists.}
+	
+	\textbf{Causa:} Un proceso de Git anterior se cerró de forma inesperada o la sincronización en la nube (como Google Drive) bloqueó temporalmente los archivos internos de la carpeta \texttt{.git}.
+	
+	\subsection*{Solución}
+	\begin{enumerate}
+		\item Pausar temporalmente la sincronización de Google Drive.
+		\item Cerrar cualquier terminal o proceso activo de Git.
+		\item Eliminar manualmente el archivo de bloqueo desde la terminal de RStudio:
+	\end{enumerate}
+	
+	\begin{lstlisting}[language=bash]
+		rm -f "H:/My Drive/Escuelas/EscuelaMichoacanaGit/ModelacionMorelia2026/.git/index.lock"
+	\end{lstlisting}
+	
+	\textit{Recomendación:} Evitar alojar repositorios activos dentro de carpetas sincronizadas en la nube (Google Drive/OneDrive) para prevenir corrupción de archivos \texttt{.git}.
+	
+	\section{Problema 2: Archivos sin seguimiento (\textit{Untracked files})}
+	\textbf{Mensaje:} \texttt{nothing added to commit but untracked files present}
+	
+	\textbf{Causa:} Los archivos existen en la carpeta del proyecto, pero aún no han sido añadidos al área de preparación (\textit{staging area}).
+	
+	\subsection*{Solución}
+	\begin{itemize}
+		\item \textbf{En RStudio:} Ir a la pestaña \texttt{Git} y marcar la casilla \textbf{Staged} junto a cada archivo que se desea guardar (el estado cambiará de \texttt{?} a una \texttt{A} verde).
+		\item \textbf{En Terminal:} Ejecutar el comando:
+	\end{itemize}
+	
+	\begin{lstlisting}[language=bash]
+		git add .
+	\end{lstlisting}
+	
+	\section{Problema 3: Error de firma GPG (\texttt{No secret key})}
+	\textbf{Error:} \texttt{gpg: signing failed: No secret key}
+	
+	\textbf{Causa:} Git tiene activada la firma automática de \textit{commits}, pero no existe una llave privada GPG generada en el equipo asociada al nombre y correo configurados.
+	
+	\subsection*{Paso 1: Generar un nuevo par de llaves GPG}
+	Ejecutar en la terminal de RStudio y seguir las instrucciones (RSA, tamaño \texttt{4096}, nombre \texttt{Crise} y correo institucional):
+	
+	\begin{lstlisting}[language=bash]
+		gpg --full-generate-key
+	\end{lstlisting}
+	
+	\subsection*{Paso 2: Obtener el ID y vincularlo a Git}
+	Listar las llaves secretas para copiar el identificador de 16 caracteres (ubicado después de \texttt{sec rsa4096/}):
+	
+	\begin{lstlisting}[language=bash]
+		gpg --list-secret-keys --keyid-format=long
+		git config --global user.signingkey TU_ID_DE_16_CARACTERES
+	\end{lstlisting}
+	
+	\subsection*{Paso 3: Exportar la llave pública para GitHub/GitLab}
+	Copiar el bloque completo generado (desde \texttt{BEGIN} hasta \texttt{END}) y pegarlo en la sección \textit{SSH and GPG keys} de la plataforma remota:
+	
+	\begin{lstlisting}[language=bash]
+		gpg --armor --export TU_ID_DE_16_CARACTERES
+	\end{lstlisting}
+	
+	\section{Problema 4: Ruta incorrecta del ejecutable GPG en Windows}
+	\textbf{Error:} \texttt{error: cannot spawn C:/Program Files (x86)/GnuPG/bin/gpg.exe: No such file or directory}
+	
+	\textbf{Causa:} Git estaba apuntando a una instalación externa inexistente de GnuPG en lugar de utilizar el ejecutable que viene integrado con Git para Windows.
+	
+	\subsection*{Solución}
+	Verificar la ubicación real de \texttt{gpg} en el sistema y restablecer la configuración para que Git use su binario por defecto (o asignarle la ruta exacta de Git):
+	
+	\begin{lstlisting}[language=bash]
+		which gpg
+		git config --global --unset gpg.program
+		# O en caso de requerir ruta explícita:
+		git config --global gpg.program "C:/Program Files/Git/usr/bin/gpg.exe"
+	\end{lstlisting}
+	
+	Finalmente, realizar el \textbf{Commit} desde RStudio e ingresar la contraseña (\textit{passphrase}) de la llave GPG cuando se solicite.
+	
+\end{document}
