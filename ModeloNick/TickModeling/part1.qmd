@@ -1,0 +1,264 @@
+---
+title: "Modeling tick born diseases"
+author:
+    name: "Nicolas Hengartner"
+    affiliation: "Los Alamos National Laboratory"
+date: today
+subtitle: "2nd Morelia Mathematical Biology Winter School"
+format: html
+editor: visual
+---
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+# load packages needed
+library(dplyr)
+library(here)
+library(styler)
+```
+
+------------------------------------------------------------------------
+
+## Learning Objectives
+
+1.  Background on Ticks and introduction to R by examples
+
+    1.  A little bit of tick biology
+    2.  A basic model for population dynamic
+    3.  Introduction to disease spread modeling
+
+2.  Introduction to reproducible research (in Rstudio)
+
+    1.  Combine analysis and report writing
+    2.  Use git to manage version control
+    3.  Standard R code formatting
+    4.  Basic latex for writing mathematics
+    5.  Mathematical modeling of tick born disease
+
+3.  Biological drivers
+
+    1.  Coupling of tick life-cycle and hosts
+    2.  On host infections modes
+
+4.  Stochastic models of disease spread
+
+    1.  Why use stochastic models
+    2.  Basic concepts
+
+5.  Data analysis in R
+
+    1.  Simulation in R
+    2.  Exploratory data analysis
+    3.  Bayesian estimation of parameters
+    4.  Simulation of disease spread
+    5.  (maybe) Statistical analysis of simulation output
+
+{{< pagebreak >}}
+
+------------------------------------------------------------------------
+
+## Background: About Ticks
+
+```{r}
+#| echo: false
+#| label: fig-ticks
+#| fig-cap: "Ticks are not insect, but are related to spiders and scorpions."
+#| out.width: "70%"
+
+knitr::include_graphics( here("Images","tick_image.jpg") )
+```
+
+**Ticks are not insects**. They are tiny, blood-sucking arachnids (relatives of spiders and scorpions) that feed on the blood of mammals, birds, reptiles, and amphibians.
+
+Here are the key facts about them:
+
+- **Life Cycle:** They go through four stages—egg, larva, nymph, and adult. They require a blood meal at every stage after hatching to grow and survive.
+
+- **Behavior:** They don't jump or fly; instead, they practice "questing"—climbing onto tall grass or leaves and waiting with outstretched legs to latch onto a passing host.
+
+- **Health Risks:** While many bites are harmless, ticks are notorious vectors for transmitting pathogens. Depending on the species and geographic region, they can transmit diseases such as **Lyme disease**, Rocky Mountain spotted fever, Crimea Congo Hemoragic Fever virus and anaplasmosis.
+
+- **Disease propagation models** need to consider both the life cycle of ticks and host population.
+
+------------------------------------------------------------------------
+
+## Basic biology
+
+Ticks need hosts for nourishment (blood meal). Thus to model the dynamic of ticks population, we also need to model their hosts. This is further complicated by the fact that ticks at different life stages rely on different hosts.
+
+#### Larvae ("Seed Ticks")
+
+Larvae are microscopic (about the size of a poppy seed) and only have 6 legs. Because they cannot travel far or climb high, they depend on small animals that live close to the soil and leaf litter:
+
+- **Small Mammals:** White-footed mice, field mice, chipmunks, squirrels, voles, and shrews. *(The white-footed mouse is the primary reservoir for the Lyme disease bacterium).*
+
+- **Ground-Nesting Birds:** Robins, wrens, thrushes, and sparrows (which often transport larvae across long distances).
+
+- **Lizards & Reptiles:** Blue-tailed skinks and fence lizards (in southern and western regions).
+
+#### Nymphs
+
+Nymphs have 8 legs and are about the size of a sesame seed. They are capable of climbing slightly higher onto low brush, tall grass, and fallen logs, allowing them to attach to a broader range of medium-sized hosts:
+
+- **Small to Medium Mammals:** Mice, chipmunks, squirrels, rabbits, raccoons, opossums, and skunks.
+
+- **Domestic Pets:** Outdoor cats and dogs.
+
+- **Humans:** Nymphs are responsible for the vast majority of human tick-borne disease transmissions (especially Lyme disease) because their bite is painless and their tiny size makes them very difficult to detect before they feed.
+
+- **Birds & Reptiles:** Birds and lizards continue to serve as common hosts during the nymphal stage.
+
+#### Adult ticks
+
+Adult ticks have 8 legs and are about the size of an apple seed. They are capable of climbing onto brush tips, tall grass, shrub banches, and fallen logs, allowing them to attach to a broader range of medium and large-sized hosts:
+
+- **Large Wild Mammals**
+
+  White-tailed Deer & Mule Deer: The primary host for adult blacklegged ticks (deer ticks). Large deer populations are the main driver of adult tick reproduction.
+
+  Elk, Moose, and Bison: Hosts to winter ticks (Dermacentor albipictus) and Rocky Mountain wood ticks (Dermacentor andersoni).
+
+  Coyotes, Foxes, and Wolves: Wild canids commonly carry adult dog ticks and wood ticks.
+
+  Bears and Wild Boars: Frequently host adult hard-bodied ticks.
+
+- **Domesticated & Farm Animals**
+
+  Livestock: Cattle, horses, sheep, and goats are major hosts, particularly for Gulf Coast ticks, Lone Star ticks, and wood ticks.
+
+  Dogs: Domestic dogs are primary hosts for the American dog tick (Dermacentor variabilis) and the brown dog tick (Rhipicephalus sanguineus).
+
+- **Medium-Sized Mammals**
+
+  Raccoons, Opossums, Skunks, and Bobcats: Frequently carry adult ticks across suburban and wooded environments.
+
+- **Humans**
+
+  Humans are incidental hosts (ticks generally prefer furry mammals). Adults of many tick species—such as the American dog tick, Rocky Mountain wood tick, Lone Star tick, and Western black-legged tick—will readily attach to and feed on humans.
+
+{{< pagebreak >}}
+
+### Host population modeling
+
+To simplify our model, we will only focus on adult ticks. Let $N(t)$ denote the number of hosts (say dears) as a function of time (in years). The simplest model for a growing population ($N(t)$) as a function of time, with growth rate $r$ is
+
+$$\frac{dN(t)}{dt} = r N(t)$$
+
+That model is unrealistic. The solution is an exponentially growing population
+
+$$
+N(t) = N_0 e^{rt}.
+$$
+
+More realistic models take resource availability into account. Let $K$ denote the carrying capacity of the ecosystem. If the population is below the carrying capacity, the population grows, if it is above, it decreases. The logistic model captures this intuition as follows:
+
+$$
+dN(t) = r \left ( 1 - \frac{N(t)}{K} \right ) N(t)
+$$
+
+While we can solve this equation explicitly, let us solve it numerically. The simplest numerical scheme sets step size $\Delta$ and calculates recursively
+
+$$
+N_t = N_{t-1} + r \left ( 1 - \frac{N_{t-1}}{K} \right ) N_{t-1} \Delta.
+$$
+
+#### Example of R code
+
+In these lectures, we will use R to simulate and analyze data. R is an object oriented programming language originally developed in the 80s at ATT under the name S. R was the open source version of it. And while S is no longer used, R has become the standard statistical analysis language. As a first example, the code to solve the above differential equation is given below:
+
+```{r}
+#| label: fig:simple-growth-model
+#| fig-cap: "Simple population growth model"
+#| out-width: "80%"
+
+# parameters
+r  <- 1.04
+N0 <- 100
+K <- 10000
+
+# variables used to solve the differential equations
+
+time_max <- 10
+dt       <- 0.01
+
+t_time   <- seq(0,time_max,by=dt)
+n_time   <- length(t_time)
+Nt       <- rep(0, n_time)
+
+# initialize variables
+Nt[1] <- N0
+
+# calculate numerically the solution
+
+for ( k in 2:n_time ){
+  ff    <- 1-Nt[k-1]/K
+  Nt[k] <- Nt[k-1] + r * ff * Nt[k-1] * dt
+}
+
+plot( t_time, Nt, 
+      type="l",
+      xlab="time",
+      ylab="population")
+```
+
+About the code and R
+
+- \# denotes comments
+
+- \<- is the assign symbol.
+
+- r,K,N0 are scalar
+
+- Nt, t_time are vectors. Vectors are indexed by square brakets, starting with 1. So Nt\[1\] is the first element of the vector.
+
+- functions are called with parenthesis. plot(x,y) plots x vs y.
+
+- R supports many data types:
+
+  - scalars: integer, real, complex, logical, character
+
+  - vectors, matrices, arrays. Matrices have two indices M\[i,j\]. Arrays are multiple indices A\[i,j,k\].
+
+  - lists that allow to mix types, and are addresses with double brackets L\[\[k\]\].\
+    A special useful case are data.frames, that requires every item in the list are vectors of the same length. This allows you to construct "matrice" like object that mixes scalar, character, and other types of vectors.
+
+### Exercise 1: A first R code.
+
+Let us complicate the population dynamic model by adding more realism: have the supporting capacity and the growth rate both change with time. You can modify the above code by changing the scalars r and K to vectors.
+
+1.  Open a new file (R script): file -\> new file -\> R script
+
+2.  Copy-paste the above code and suitable modify it.
+
+- remember that functions are invoked with parenthesis. If you need help, use help()
+
+- sin() for sinus.
+
+- Time dependent growth rate with seasonality. For example, let us assume that
+
+$$r(t) = r_0 \left[ 1 + A_s \cos\left(2\pi t + \phi\right) \right]$$
+
+where
+
+```         
+    - $r_0$: Baseline intrinsic growth rate.
+
+    - $A_s$: Amplitude of the seasonal effect ($0 < A_s < 1$).
+
+    - $\phi$: Phase shift to align peak population growth with the biological season (e.g., spring/summer birth pulses).
+```
+
+- Time dependent carrying capacity with seasonality and trend. The carrying capacity is rarely constant over long horizons. We can let $K(t)$ capture long-term annual trends (e.g., habitat fragmentation, climate shifts, or land management policies). We could even add stochastic year-to-year environmental variations. Here, let us try the following:
+
+$$K(t) = K_0 \cdot \underbrace{\vphantom{\sum}e^{\gamma t}}_{\text{Annual Trend}} \cdot \underbrace{\vphantom{\sum}\left(1 + A_a \sin\left(\frac{2\pi t}{T_{\text{cycle}}} \right)\right)}_{\text{Multi-year Cycles}}$$
+
+```         
+- $K_0$: Initial carrying capacity at $t = 0$.
+
+- $\gamma$: Annual growth or decline rate of the habitat (e.g., gradual habitat loss over years).
+
+- $A_a$ and $T_{\text{cycle}}$: Amplitude and period of multi-year environmental cycles (such as mast-seed production cycles or multi-year drought patterns).
+```

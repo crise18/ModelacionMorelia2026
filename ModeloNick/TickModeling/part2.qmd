@@ -1,0 +1,182 @@
+---
+title: "Modeling tick born diseases"
+author:
+    name: "Nicolas Hengartner"
+    affiliation: "Los Alamos National Laboratory"
+date: today
+subtitle: "2nd Morelia Mathematical Biology Winter School"
+format: html
+editor: visual
+---
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+# load packages needed
+library(dplyr)
+library(here)
+library(styler)
+library(qrng)
+```
+
+------------------------------------------------------------------------
+
+
+
+
+## Reproducible research
+
+**Reproducible research** ensures that independent investigators can take the exact same raw data and computational code to arrive at identical results. In scientific fields—especially mathematical modeling and epidemiology—it serves as the foundational standard for scientific credibility and public trust.
+
+1.  Verification and Error Detection (good for you)
+
+Complex statistical analyses and differential equation models involve hundreds of decisions, data-cleaning steps, and parameter assumptions.
+
+
+Catching silent errors: Manual data manipulation (such as copying and pasting in spreadsheets) frequently introduces silent, untraceable mistakes. Automated, scripted workflows allow peers—and your future self—to audit every single step from raw data to final figure.
+
+Distinguishing bugs from discoveries: When a model produces a surprising result, reproducibility lets researchers quickly confirm whether it is a genuine biological phenomenon or a coding artifact.
+
+2.  High-Stakes Policy and Public Trust (good for society)
+
+In fields like infectious disease modeling, research directly informs public health interventions, resource allocation, and government policy.
+
+
+Accountability: When models guide decisions on lockdowns, vaccine distribution, or hospital capacity, policymakers and the public must be able to inspect the underlying assumptions and code.
+
+Defending against skepticism: Transparent, reproducible workflows protect scientific findings against claims of bias or manipulation by allowing critics to run the models themselves and test alternative parameters.
+
+
+3.  Accelerating Scientific Progress (good for science and collaborations)
+
+Science is cumulative, and non-reproducible work forces researchers to waste time rebuilding methods from scratch.
+
+
+Reusable building blocks: When code, data, and software environments are shared cleanly, other scientists can immediately adapt existing epidemic models to new pathogens or regions rather than spending months reverse-engineering a paper's methodology.
+
+Continuity across teams: In academic labs, graduate students and postdocs regularly rotate out. Reproducible documentation ensures that ongoing projects do not stall when personnel change.
+
+4.  Efficiency for Your "Future Self" (good for you)
+
+The most immediate beneficiary of reproducible research is the original author. Six months after writing an analysis, it is nearly impossible to remember why a specific outlier was removed or which script generated Figure 3. A self-contained, literate programming workflow (such as Quarto + Git) eliminates the guesswork during peer review revisions or follow-up studies.
+
+### Elements of reproducible research
+
+Modern scientific environment are set-up for reproducible research. They enable
+
+1.  Organize neatly your work, data, code outputs and reports. Let us use the following structure:
+
+2.  Version control of code
+
+3.  Integrate documentation/reports with analysis
+
+4.  Help uniform code formating
+
+In Rstudio, this translates using
+
+1.  Using R project (puts everything neatly into a separate directory). For this, use create/open project. Let me further suggest that we use the directory structure:
+
+2.  Use GIT (integrated into the R project). When setting up the R project, configure it to enable git.
+
+3.  Use R markdown, sweave, quarto, ... to write integrated report/documentation of analysis.
+
+#### Use Rstudio project
+
+1.  create a new project for these lectures:
+
+- File -\> New Project
+
+- Create a new empty directory: winter_school
+
+- enable git
+
+  - install git or subversion if not already installed
+
+- create sub-directories:
+
+  - winter_school/project_name.Rproj \# project located in the main folder
+
+  - winter-school/data/ \# Raw and processed CSVs / surveillance data / simulation data
+
+  - winter_school/R/ \# Custom R scripts / functions
+
+  - winter_school/reports/ \# Quarto documents (.qmd)
+
+  - winter_school/outputs/ \# Generated figures and tables
+
+- look at project options: tools -\> global options
+
+#### GIT
+
+GIT is a standard version control tool. It allows you to save (commit) documents, automatically keeping tract of changes and restoring older versions if needed. No longer will you have to save files with different names to keep tract of changes. This was setup when creating the project. You can look at the options
+
+- tools -\> global options -\> git
+
+- You need to set-up GIT on your computer by registering it. Run:
+
+  - git config --global user.email "you\@example.com"
+
+  - git config --global user.name "Your Name"
+
+- To use git, click on the git button on the top. Opens a visual interface that should be easy to use.
+
+  - stage: ready to save (commit)
+
+  - commit (save)
+
+- If you edit a file that has been committed, changes will be highlighted. Useful to rapidly see what will be updated. git shows you the **changes** between the current and last committed version.
+
+- *Best practices*:
+
+  - do not use git for results (as they will be generated from your code). Generally, do not use git for R objects either. Can select which files gets ignored: -\> ignore will open a list of files/directories that are ignored.
+
+  - you need to add comments (required before you commit)
+
+#### Quarto, sweave, markdown
+
+R provide file formats that enable you to combine report writing and analysis in the same document. R code is divided into smaller chunks that can be run separately. **Quarto** is the current standard (these notes were written using Quarto). It relies (expands) **markdown**. **Sweave** integrates latex and R, producing professional looking reports.
+
+Quarto and sweave use latex for displaying equations. If you do any mathematics, latex will become your friend. Quarto can also be used to prepare slides.
+
+Using quarto has many benefits:
+
+- integrates analysis and reporting
+
+  - useful for sharing with colleagues
+
+  - simplifies remembering what you did 6 months from now
+
+  - share report and analysis to enable others to reproduce your work
+
+- makes science more transparent
+
+  - other know exactly what you did
+
+  - commenting on steroids
+
+- produces nice output
+
+- *best practices*:
+
+  - clean the data within this framework. This will leave the original data in its pristine form, and make is clear what modifications were required.
+
+  - for simulations, set the seed for random number generators so that the results are reproducible
+
+### Excercise 2. Reproducible research set-up
+
+1.  Create an Rstudio project with GIT enabled.
+
+2.  Create a quarto document for the calculations you just did.
+
+### Styler
+
+Having easy to read code that follows established coding style
+helps alot when sharing code with friends and colleagues.
+Rstudio has a built-in styler that beautifies your code to
+industry standards.  
+
+Tools -> Addins -> styler.
+
+Pick the action you want (like highlighted code) to have it automatically formatted.  I highly recommend using this feature.

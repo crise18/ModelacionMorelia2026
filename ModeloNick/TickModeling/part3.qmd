@@ -1,0 +1,413 @@
+---
+title: "Modeling tick born diseases"
+author:
+    name: "Nicolas Hengartner"
+    affiliation: "Los Alamos National Laboratory"
+date: today
+subtitle: "2nd Morelia Mathematical Biology Winter School"
+format: html
+editor: visual
+---
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+
+# load packages needed
+library(dplyr)
+library(here)
+library(styler)
+```
+
+------------------------------------------------------------------------
+
+## Disease modeling
+
+### Basic of infectious disease
+
+The simplest disease dynamic models separates a population of $N$ individuals into those that are susceptible, infected and recovered. Let $S(t)$, $I(t)$ and $R(t)$ denote the number of individuals that are susceptible, infected and recovered as a function of time $t$. By construction, $S(t)+I(t)+R(t)=N$.
+
+#### Assumptions:
+
+The basic disease spread model makes the following assumptions:
+
+1.  The population of susceptible, infected and recovered individuals are well mixed.
+2.  Each infected individual infects susceptible individuals with rate $\beta/N$.
+3.  Infected individuals recover (independently) with rate $\gamma$. 4 Infected individuals are infections.
+4.  Recovered individuals are no longer susceptible to infection.
+
+#### Mathematical model:
+
+We can translate these assumptions into a system of differential equations:
+
+\begin{eqnarray}
+\frac{dS(t)}{dt} &=& - \beta \frac{S(t)}{N} I(t)\\
+\frac{dI(t)}{dt} &=& \beta \frac{S(t)}{N} I(t) - \gamma I(t)\\
+\frac{dR(t)}{dt} &=& \gamma I(t)
+\end{eqnarray}
+
+The parameters:
+
+1.  $\beta$ is the perfected individual infection rate
+2.  $S(t)/N$ is the fraction infected
+3.  $\gamma$ is the recovery rate. The *expected* time infected is $1/\gamma$.
+
+#### Numerical solution
+
+These equations are readability solved numerically through the recursive equations
+
+\begin{eqnarray}
+S(k+1) &=& S(k) - \beta \frac{S(k)}{N} I(k) \Delta\\
+I(k+1) &=& I(k) + \beta \frac{S(k)}{N} I(k) \Delta - \gamma I(k) \Delta\\
+R(k+1) &=& R(k) + \gamma I(k).
+\end{eqnarray}
+
+An implementation in R is given here below:
+
+```{r}
+#| label: fig:sir-model
+#| fig-cap: "SIR model"
+#| out-width: "80%"
+
+# parameters
+N     <- 10000
+beta  <- 0.3
+gamma <- 0.2
+T_max <- 150
+dt    <- 0.01
+
+I0 <- 3
+
+t_time <- seq(0,T_max,by=dt)
+N_time <- length(t_time)
+
+S <- rep(0,N_time)
+I <- rep(0,N_time)
+R <- rep(0,N_time)
+
+S[1] <- N-I0
+I[1] <- I0
+R[1] <- 0
+
+# solve system of differential equation
+
+for ( k in 2:N_time ){
+  S[k] <- S[k-1] - beta*S[k-1]*I[k-1]*dt/N
+  I[k] <- I[k-1] + beta*S[k-1]*I[k-1]*dt/N - gamma * I[k-1]*dt
+  R[k] <- R[k-1] + gamma * I[k-1]*dt
+}
+
+# plot solution
+
+plot( t_time, I, 
+      type="l",
+      xlab="time",
+      ylab="infected")
+
+```
+
+#### Discussion
+
+1.  The epidemic takes off if the initial infected individuals infected more than one one case (on average). Since the average time of infection if $1/\gamma$, the expected number of new infection at the onset of $$
+    R_0 = \frac{\beta}{\gamma} \times \frac{S(0)}{N} \approx \frac{\beta}{\gamma} 
+    $$
+
+If $R_0$, called the basic reproduction number, is greater than one, it takes off. If $R_0 \leq 1$, the epidemic dies out.
+
+
+- what happens if a fraction $\varrho$ would be vaccinated?
+
+- suggest what fraction of the population should be vaccinated to control an outbreak.
+
+2.  How would you change the model if recovered individuals remain susceptible to reinfection, but at a lower rate. For example, if past infections confers a 80% protection?
+
+3.  How would you change the model if you needed to take into account birth and natural deaths?
+
+4.  The infection rate is divided by $N$. What is the effect of population size if we were not to divide by $N$?
+
+#### Stochastic SIR
+
+For small population, a stochastic model may be more appropriate. By analogy to the SIR model, let us first consider the simple model: Let us describe a discrete time stochastic process for the dynamic of disease propagation. Denote by $S_k$, $I_k$ and $R_k$ the number of susceptible, infected and recovered individuals at time $t_k$. Assume
+
+1.  At every time step, each infected individual can infect each susceptible one with the same probability $\pi$.
+
+    - **Excercise** Show that the probability that a susceptible individual escapes infection is $(1-\pi)^{I_k}$ to deduce that the number of new infections $V_{k+1}$, given $(S_k,I_k)$, is a binomial with parameters $S_k$ and $1-(1-\pi)^{I_k}$.
+
+2.  At every time step, each infected individual recovers with probability $\nu$.
+
+    - **Excercise** Show that the number $U_{k+1}$ of recovered individuals has a binomial distribution with parameters $I_k$ and $\nu$.
+
+This allows us to define the stochastic process:
+
+\begin{eqnarray}
+V_{k+1} &=& \mbox{Bin}(S_k,1-(1-\pi)^{I_k})\\
+U_{k+1} &=& \mbox{Bin}(I_k,\nu)\\
+S_{k+1} &=& S_k - V_{k+1}\\
+I_{k+1} &=& I_k + V_{k+1} - U_{k+1}\\
+R_{k+1} &=& R_k + U_{k+1}.
+\end{eqnarray}
+
+The following R code implements this process.
+
+```{r}
+#| label: fig:stoch-sir-model
+#| fig-cap: "Stochastic SIR model"
+#| out-width: "80%"
+
+T_max <- 1000
+N_pop <- 1000
+S <- rep(0, T_max)
+I <- rep(0, T_max)
+R <- rep(0, T_max)
+
+p_infect <- 0.00004
+p_recov <- 0.025
+
+I[1] <- 3
+S[1] <- N_pop - I[1]
+R[1] <- 0
+
+set.seed(632)
+
+for (k in 2:T_max) {
+  pp <- 1 - exp(I[k - 1] * log(1 - p_infect))
+  Vk <- rbinom(1, S[k - 1], pp)
+  Uk <- rbinom(1, I[k - 1], p_recov)
+
+  S[k] <- S[k - 1] - Vk
+  I[k] <- I[k - 1] + Vk - Uk
+  R[k] <- R[k - 1] + Uk
+}
+
+# plot solution
+
+plot(1:T_max, I,
+  type = "l",
+  xlab = "time",
+  ylab = "infected"
+)
+```
+
+#### Exercise.
+
+This is a stochastic process, so each realization of that process will be different. Expand the above code to plot 20 realizations. Use the line() command to add lines to a plot.
+
+**Discussion**
+
+- Not every outbreak takes off, some fizzle out early.
+
+- The expected number of new infections at the onset remains an important parameter. How is it related to the model parameters?
+
+#### How are the stochastic model and deterministic models related?
+
+The deterministic model is approximately the average over all the stochastic realizations. Verify this by calculating the average over 100 simulations and compare it the relevant deterministic model.
+
+For this, note that \begin{eqnarray}
+{\mathbb E}[V_{k+1}|S_k,I_k] &=& S_k \left ( 1-exp(I_k \log(1-\pi) \right ) \\
+&\approx& S_k I_k \pi \\
+&=& \frac{\beta}{N} S_k I_k \Delta\\
+{\mathbb E}[U_{k+1}|S_k,I_k] &=& I_k \nu \\
+&=& \gamma I_k \Delta.
+\end{eqnarray}
+
+
+### Stochastic on host tick infection model
+
+Because infections occurs only on host, we now should keep tract of both the number of available hosts, and the number of ticks on a host. We expect that the number of ticks on any given host is small, we want to consider a stochastic version of the SIR model for each host.
+
+#### Modeling ticks disease dynamics
+
+Lets consider modifying the previous stochastic model for disease dynamic for ticks. We will make the following assumptions:
+
+1.  The virus spreads only when ticks are on a host. Ticks on different hosts do not infect each other.
+
+2.  Once infected, ticks do not recover and remain infectious
+
+3.  Ticks stay on a host for an average duration of $\tau^{-1}$
+
+To describe the discrete time stochastic process for on host infection, denote by $S_k$, $I_k$ the number of susceptible and infected ticks on a given host. Because ticks attach and detach from the host, we will modify the disease in the same way as we would have when adding birth and deaths to the dynamics. But with one distinction: ticks that attached to a host can already be infected. Assuming many more ticks seeking to attach than is possible, we define:
+
+1.  $X_k$ the number of new ticks attaching to a host at time $t_k$
+
+    1.  $X_k$ has a Poisson distribution with rate $\lambda$
+
+    2.  The number $Z_k$ of newly attached ticks that are infected, given $X_k$, is a binomial random variable with parameters $q$.
+
+    - **Excercise**: show that marginally, the number $Z_k$ of newly attached ticks that are infected are Poisson with parameter $q\lambda$, independent of the number $W_k$ of newly attached ticks that are susceptibe, which have a Poisson $(1-q)\lambda$ distribution.
+
+2.  Each infected tick can infect every susceptible tick with the same probability $\pi$.
+
+    - **Exercise**: Given $I_k$ infected ticks on the host, the probability that a susceptible tick escapes infection is $(1-\pi)^{I_k}$. Conclude that the number of new infections on a host.
+
+3.  Both susceptible and infected ticks detach independently with\
+    the same probability $\nu$.
+
+    - **Excercise**: In steady state, the expected number of ticks should be the same. If we expect $M$ ticks on each host, how are the parameters $\lambda$ and $\nu$ related?
+
+This leads to the following model for on host disease transmission:
+
+\begin{eqnarray}
+Z_{k+1} & \sim & Poisson(q\lambda)\\
+W_{k+1} & \sim & Poisson((1-q)\lambda)\\
+V_{k+1} | S_k,I_k &\sim& Bin(S_k,1-(1-\pi)^{I_k})\\
+U_{1,k+1} | S_k,I_k & \sim & Bin(S_k,\nu)\\
+U_{2,k+1} | S_k,I_k & \sim & Bin(I_k,\nu)\\
+S_{k+1} &=& S_k + W_{k+1} - V_{k+1} - U_{1,k+1}\\
+I_{k+1} &=& I_k + Z_{k+1} + V_{k+1} - U_{2,k+1}
+\end{eqnarray}
+
+We may want to have $\lambda$ depend on the current number of ticks on the host.  For example, if $F(t)$ is a cdf,
+then set $\lambda(S+I) = \lambda_0 (1-F(S+I))$.  In particular, we could choose
+$$
+F(t) = \frac{e^{\alpha(t-\mu)}}{1+e^{\alpha(t+\mu)}}
+$$
+where $\mu$ is the "half population size" and $\alpha^{-1}$ a measure of spread.  Other choices are possible as well.
+
+#### Exercise
+
+Write R code that implements this model. To constrain the model parameters (and make them more interpretable), relate $\lambda$ and $\nu$ assuming that in steady state, we expect $M$ ticks on a host.
+
+### Estimating the stationary on host infection
+
+We just developed a complicated, first principle, model for disease transmission for ticks on a host. We may want to now simplify this model as follows: ticks start out on the ground, questing to attach to a host. A fraction of the questing ticks are initially infected, and if successfully attached to a host, some of the susceptible ticks become infected.  If we imagine that the the disease is endemic, we take the point of view that the process is in stationary mode and we can, for the set parameters, estimate the effective on host infection rate.
+
+Modify your code to estimate what fraction of susceptible ticks get infected. *Hint* Keep tract of the ticks detaching from the host and calculate the fraction infected. If we run this simulation long enough, we should be able to estimate accurately (within statistical noise) that amplification.  
+$$
+M = \frac{\mbox{\# infected leaving host}}{\mbox{\# ticks attaching to host}} \geq q
+$$
+
+If $r$ is the effective infection rate, then 
+$$
+M = q + (1-q)r
+$$
+so that
+$$
+r = \frac{M-q}{1-q}.
+$$
+
+
+### Size matters.
+
+You should have noticed that the stochastic model does not explicitly use the size of the population (number of ticks on the host). You model controls the average number of ticks on the host with the parameter $M$.
+
+Use your code to vary $M$ to estimate the amplification factor as a function of $M$.
+
+You will notice that this may require many simulations. The good news is that we can get away with noise estimation for the amplification using regression techniques
+
+#### Nonparametric regression
+
+To set the stage, let us denote by $(M_k,A_k)$, pairs of expected size and associated estimated (noisy) amplification. We can fit a linear or quadratic regression to these points. In R, this is done using the lm() command.
+
+A more flexible model might use spline basis, which assumes local polynomial glued together by matching function values and derivatives. Mathematically, we can write such a spline as $$ 
+{\mathbb E}[A|M] = \sum_{k=1}^r \alpha_k B_k(M), 
+$$ where $B_1,B_2,\ldots,B_r$ are basis splines, and $\alpha_1,\ldots,\alpha_r$ are coefficients to be estimated. If we know the basis functions, we can estimate the coefficients using linear regression, again using lm(). In R, you can calculate the basis functions using the splines package, and use the function ns() or bs().
+
+If we have many pairs, additional methods can be used, such as kernel regression, smoothing splines, local linear regression. A good package if you have 100 points is ibr. Another smoothing methods is lowess().
+
+#### Exercise:
+
+Generate estimated amplification for $n=100$ values of $M$. (Question: what values should you choose for $M_1,M_2,\ldots,M_n$?)
+
+Use regression techniques to estimate the amplification factor as a function of the number of ticks on the host.
+
+### Extension
+
+Recall that the disease can be transmitted vertically, from mother to its eggs. That transmission is not perfect, and occurs with probability $f$. Thus the fraction $q_{k+1}$ of infected ticks at generation $k+1$ as a function of the fraction $q_k$ of infected at generation $k$ is
+
+$$
+q_{k+1} = A \cdot f \cdot q_0
+$$
+
+But this model is not quite right... A little thinking reveals that the amplification might also depend on the fraction $q$ of infected questing ticks. It is useful to estimate the amplification factor as a function of both $M$ and $q$. That is, let us consider 
+$$
+A(M,q).
+$$
+
+In principle, we can repeat our simulation based estimation of the amplification using a grid of $M$ and $q$. If we wanted a grid of size 100 for each parameter, we would need to run $100 \times 100 = 10000$ simulations. If we only wanted to use a 100 runs, we would need to use a grid of $10 \times 10$. What if we wanted to run $150$ simulations?
+
+Alternatively, we could (randomly) sample pairs of $M$ and $q$.
+
+```{r}
+#| label: fig:sampling-0
+#| fig-cap: "sampling"
+#| out-width: "80%"
+
+M <- sample(seq(20, 100, by = 1), 100, replace = TRUE)
+q <- sample(seq(0.01, 0.9, by = 0.025), 100, replace = TRUE)
+plot(M, q)
+abline(v = seq(20, 100, length = 12), lty = 3)
+abline(h = seq(0.01, 0.9, length = 12), lty = 3)
+
+```
+
+Notice how the random samples has *clumps* and voids. Applied mathematicians have developed algorithms to overcome this problem by sampling more regularly the parameters. These form the basis of quasi-random sampling. Here, we will use the Sobol sample. While not perfect, those samples are thought to be better in high dimensions than random samples.
+
+```{r}
+#| label: fig:sampling-1
+#| fig-cap: "sampling sobol"
+#| out-width: "80%"
+
+library(qrng)
+library(dplyr)
+
+M <- sample( seq(20,100,by=1), 100, replace = TRUE)
+q <- sample( seq(0.01,0.9,by=0.025), 100, replace = TRUE )
+plot(M,q)
+abline(v=seq(20,100,length=10), lty=3)
+abline(h=seq(0.01, 0.9, length=10), lty=3 )
+
+sb <- sobol( n = 100, d = 2,randomized = "Owen", seed=63)
+sb[,1] <- (20 + 80 * sb[,1]) %>% trunc
+sb[,2] <- (0.01 + 0.89*sb[,2])
+
+points(sb[,1], sb[,2], pch = 20, col = 2)
+
+```
+
+#### Exercise
+
+Expand your code to include variations in M and q, using a Sobol sample of size 100. Use the function ibr to fit a response surface to the data.
+
+## Modeling project
+
+We now have most of the ingredients for the project:  Build a stochastic simulation model for tick disease maintenance
+that spans multiple generations and accounts for host availability.
+
+1.  The requires you to extend the model to account for multiple (varying number) of hosts, and account for tick life cycle.
+Here, lets simplify things things: let us only consider eggs -> adult -> eggs.  But to keep tract of vertical transmission,
+we will need to introduce 6 additional 
+"boxes":  $SQ_k$, $IQ_k$, $SF_k$, $IF_k$, $SE_k$ and $SI_k$ for questing, feed ticks, and eggs,
+divided into susceptible and infected.  
+
+2.  Because we will have births (eggs), we will need to also have deaths, and the rates need to balance in some ways to lead to a stable population.  
+
+    1. We can simplify things by assuming deaths occur only among the questing ticks.  Why?
+    
+    2. Questing ticks can attach to each host with a rate that depends on the number of ticks already present on the host.  Get inspired by the logistic population model or make up some thing reasonable.  This will ensure that if we have too many ticks,
+    a smaller fraction will attach to hosts, leaving the rest to eventually die.  
+    
+    3. Look in the literature for reasonable values for vertical transmission (look for CCHVF).
+    
+3.  We need to account for two time scales:  years and day.  
+
+    1. days: dynamic for on host infection
+    
+    2. years: tick reproduction and host population.
+    
+I suggest that have 120-150 days a year for tick infection.
+
+4.  Host may move into tick infected areas (or not).  We can introduce additional variably in the number of ticks on a host by assigning a random capacity to each host.  That capacity is fixed for the entire season.
+
+### Question of interest:
+
+1.  Look at the prevalence (average fraction of infected ticks)
+
+    - what parameters are most important in determining prevalance?  You may use a Sobol sample on selected parameters
+    and use statistical methods (regression) to identify the important parameters
+    
+2.  Effects of interventions:  modify your model to incorporate the effects of intervention.
+
+    - What if we detick a domesticated hosts once a month?  You may assume that only a fraction $f$ of the hosts are domesticated.  How does the prevalence change with deticking schedule?
+    
+    - How strongly does the incidence depend on the number of hosts available?

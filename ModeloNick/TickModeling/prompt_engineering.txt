@@ -1,0 +1,23 @@
+Provide a mathematical description for the model required for the project discussed in the attached document.  Describe the model parameters.
+Use the notation as follows:  S_Q(k),I_Q(k) for susceptible and Infected Questing ticks; S_D(k),I_D(k) for susceptible ticks dropping off from hosts; S_H(k,j),I_H(k,j) for susceptible and infected ticks when attached to a host, and S_E,I_E for susceptible and infected eggs.  The index k is for time (days) and j for host.  Extend the disease dynamic model over several years (generations), adding a model that takes dropped ticks (susceptible and infected) for the previous generation to produce the number of eggs (susceptible and infected)
+at the next generation, understanding that only a fraction f of eggs from infected ticks will be infected.  The eggs produce the inital tick population of the next generation.
+
+Suggest three models for the number of hosts in each year, assuming that the region of interest has a carrying capacity as a parameter.
+
+Suggest three models to related the total number of "dopped off" ticks from one year to the number of eggs (new ticks) the next year, assuming vertical disease transmission. Assume that only a fraction of the eggs from an infected tick are infected.
+
+Discuss how, in this model, the tick population remains controlled across multiple generation.  Do I need to explicitly include a death rate?
+
+Generate quarto text to generate slides summarizing this model.  provide 3 different suggestions.
+
+
+Provide two implementation of R code for this model.  
+
+Look at the published literature for Crimea Congo Hemmoragic Fever virus (CCHFV)
+to suggest parameter values for the model.
+
+Look at the published literature for tick disease models, provide verified references and discuss similarities and differences of the models.
+
+provide a latex document describing the model, putting it in context of existing literature. Provide a table for model parameters for CCHVF. Add verified references. This document be the initial drat for a paper.
+
+(1) add a subsection about the benefits of stochastic models in low prevalence settings. In particular, if the expected number of ticks per host is not too large, then the on-host stochastic model captures situations in which the ticks on the host become virus free, leading to average behaviors that differ from solutions to the differential equations that implicitly assume that the disease is persistent.  (2) Add a section about intervention strategies that consists of treating (de-ticking) a fraction of hosts (domesticated animals) at regular interval and the desire to use the model to guide the frequency of such interventions.

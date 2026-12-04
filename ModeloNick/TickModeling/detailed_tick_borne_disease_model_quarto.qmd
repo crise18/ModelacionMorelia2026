@@ -1,0 +1,134 @@
+---
+title: "Multi-Scale Tick-Borne Disease Model"
+subtitle: "Stochastic Within-Season Transmission & Inter-Generational Host-Tick Dynamics"
+author: Nicolas Hengartner
+format:
+  revealjs:
+    theme: simple
+    slide-number: true
+    width: 1280
+    height: 720
+    margin: 0.06
+    fontsize: 24px
+---
+
+## 1. Multi-Scale Architecture & State Transitions
+
+:::: {.columns}
+
+::: {.column width="64%"}
+**Fast Time Scale: Daily Season ($k = 0, \dots, K-1$)**
+
+```{mermaid}
+flowchart LR
+  subgraph Fast ["Daily Dynamics (k)"]
+    SQ["S_Q(k)"] -->|"λ(k,j)"| SH["S_H(k,j)"]
+    SH -->|"ν"| SD["S_D(k)"]
+    IQ["I_Q(k)"] -->|"λ(k,j)"| IH["I_H(k,j)"]
+    IH -->|"ν"| ID["I_D(k)"]
+    SH -->|"π (on-host)"| IH
+    SQ -.->|"μ_Q"| D1((Death))
+    IQ -.->|"μ_Q"| D2((Death))
+  end
+
+  subgraph Slow ["Annual Cycle (g → g+1)"]
+    SD -->|"η"| SE["S_E^(g)"]
+    ID -->|"η(1-f)"| SE
+    ID -->|"η·f"| IE["I_E^(g)"]
+    SE -.->|"s_E"| SQ
+    IE -.->|"s_E"| IQ
+  end
+```
+:::
+
+::: {.column width="36%"}
+**Slow Time Scale: Host Dynamics ($g \to g+1$)**
+
+Hosts fluctuate annually via a **Negative Binomial Ricker model** with immigration rescue ($m_H > 0$):
+
+$$\mu_{H,g+1} = H_g \exp\!\left(r\left(1 - \frac{H_g}{K_H}\right)\right) + m_H$$
+
+$$H_{g+1} \sim \text{NegBin}(\mu_{H,g+1}, \theta_H)$$
+
+- $K_H$ regulates carrying capacity.
+- $m_H$ prevents absorbing extinction ($H_g = 0$).
+- Each host $j \in \{1,\dots,H_{g+1}\}$ draws capacity $M_j$ for the season.
+:::
+
+::::
+
+---
+
+## 2. Summary of Model Parameters
+
+:::: {.columns}
+
+::: {.column width="50%"}
+**Daily Within-Season Parameters**
+
+| Symbol | Biological Meaning |
+|:---|:---|
+| $K$ | Active season duration ($120\text{–}150$ days) |
+| $\lambda_0, \alpha$ | Baseline attachment rate & saturation steepness |
+| $M_j$ | Tick carrying capacity on host $j$ |
+| $\pi$ | Daily on-host transmission probability |
+| $\nu$ | Daily engorged drop-off probability |
+| $\mu_Q$ | Daily questing tick mortality probability |
+:::
+
+::: {.column width="50%"}
+**Annual & Host Population Parameters**
+
+| Symbol | Biological Meaning |
+|:---|:---|
+| $\eta$ | Mean eggs laid per fed dropped tick |
+| $f$ | Vertical (transovarial) transmission fraction |
+| $s_E$ | Overwinter egg hatching survival probability |
+| $K_H, r$ | Regional host carrying capacity & growth rate |
+| $\theta_H$ | Negative binomial host overdispersion |
+| $m_H$ | Annual host immigration influx (rescue) |
+:::
+
+::::
+
+---
+
+## 3. State Compartments & Dual Time Scales
+
+- **$S_Q(k), I_Q(k)$ — Questing Ticks:** Active off-host pool seeking hosts; subject to daily mortality $\mu_Q$.
+- **$S_H(k,j), I_H(k,j)$ — Attached Ticks:** Ticks feeding on host $j \in \{1, \dots, H_g\}$ up to capacity $M_j$.
+- **$S_D(k), I_D(k)$ — Dropped-Off Ticks:** Cumulative engorged ticks detached across all hosts over $K$ days.
+- **$S_E^{(g)}, I_E^{(g)}$ — Overwintering Eggs:** Clutch produced at season end ($k=K$) to seed year $g+1$.
+
+> **Nested Temporal Hierarchy:** Each year $g \in \{1,\dots,G\}$ draws a host cohort $H_g$, runs $K$ daily stochastic steps of attachment, transmission, and drop-off, and then executes the generational reproduction and overwintering transition.
+
+---
+
+## 4. Fast Time Scale: Daily Stochastic Transitions
+
+1. **Density-Dependent Host Attachment:**
+   $$\lambda(k,j) = \frac{\lambda_0}{1 + \exp\!\big(\alpha(N_H(k,j) - M_j)\big)}, \qquad N_H(k,j) = S_H(k,j) + I_H(k,j)$$
+   Multinomial draws $W_k(j), Z_k(j)$ allocate questing ticks across $H_g$ hosts; remainders are $W_k^{\text{rem}}, Z_k^{\text{rem}}$.
+
+2. **Questing Mortality:**
+   $$S_Q(k+1) \sim \text{Binomial}(W_k^{\text{rem}}, 1 - \mu_Q), \qquad I_Q(k+1) \sim \text{Binomial}(Z_k^{\text{rem}}, 1 - \mu_Q)$$
+
+3. **On-Host Infection & Drop-Off (for each host $j$):**
+   $$V_k(j) \sim \text{Binomial}\!\Big(S_H(k,j),\, 1 - (1 - \pi)^{I_H(k,j)}\Big), \qquad U_{S,k}(j) \sim \text{Binomial}(S_H(k,j), \nu), \quad U_{I,k}(j) \sim \text{Binomial}(I_H(k,j), \nu)$$
+
+4. **On-Host & Cumulative Drop-Off Updates:**
+   $$S_H(k+1,j) = S_H(k,j) + W_k(j) - V_k(j) - U_{S,k}(j), \qquad I_H(k+1,j) = I_H(k,j) + Z_k(j) + V_k(j) - U_{I,k}(j)$$
+
+---
+
+## 5. Slow Time Scale: Inter-Generational Coupling ($g \to g+1$)
+
+**1. Egg Production & Vertical Transmission ($f$):**
+$$E_S^{(g)} \sim \text{Poisson}\!\big(\eta S_D^{(g)}(K)\big), \qquad E_I^{(g)} \sim \text{Poisson}\!\big(\eta I_D^{(g)}(K)\big)$$
+$$I_E^{(g)} \sim \text{Binomial}\!\big(E_I^{(g)}, f\big), \qquad S_E^{(g)} = E_S^{(g)} + \Big(E_I^{(g)} - I_E^{(g)}\Big)$$
+
+**2. Overwintering Hatching ($s_E$) to Seed Day $k=0$:**
+$$S_Q^{(g+1)}(0) \sim \text{Binomial}\!\big(S_E^{(g)}, s_E\big), \qquad I_Q^{(g+1)}(0) \sim \text{Binomial}\!\big(I_E^{(g)}, s_E\big)$$
+
+**3. Next-Season Host Recruitment with Immigration Rescue ($m_H$):**
+$$H_{g+1} \sim \text{NegativeBinomial}\!\left(\text{mean} = H_g \exp\!\left(r\left(1 - \frac{H_g}{K_H}\right)\right) + m_H,\; \text{size} = \theta_H\right)$$
