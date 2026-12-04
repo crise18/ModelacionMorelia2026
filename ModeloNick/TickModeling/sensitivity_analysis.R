@@ -13,19 +13,19 @@ library(mgcv)
 base_params <- list(
   n_years         = 25,       # Simulate through Year 25
   K_days          = 140,      # Will be varied across [100, 180]
-  lambda_0        = 0.20,     # Will be varied across [0.2, 2.0]
+  lambda_0        = 1.20,#0.20,     # Will be varied across [0.2, 2.0]
   alpha           = 0.08,
-  pi_inf          = 0.03,
+  pi_inf          = 0.1,#0.03,
   nu              = 1 / 14,
   mu_Q            = 0.015,
   eta             = 15,
-  f_vert          = 0.05,
+  f_vert          = 0.25, #0.05,
   s_E             = 0.10,
   K_H             = 60,
   r_host          = 1.0,
   theta_H         = 4.0,
   m_H             = 2.0,
-  mu_M            = log(25),
+  mu_M            = log(80),#log(25),
   sigma_M         = 0.60,
   p_dom           = 0.60,
   detick_interval = Inf,      # No intervention

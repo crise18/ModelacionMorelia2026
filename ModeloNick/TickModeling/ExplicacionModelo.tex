@@ -1,0 +1,267 @@
+\documentclass[12pt, a4paper]{article}
+
+% ------------------------------------------------------------------------------
+% PAQUETES NECESARIOS
+% ------------------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{enumitem}
+
+\geometry{margin=2.5cm}
+\hypersetup{
+	colorlinks=true,
+	linkcolor=blue!60!black,
+	urlcolor=blue!60!black
+}
+
+\title{\textbf{Modelación Estocástica Multiescala de la Dinámica Eco-Epidemiológica de Garrapatas y del Virus de la Fiebre Hemorrágica de Crimea-Congo (CCHFV)}}
+\author{Documentación Técnica y Marco Teórico}
+\date{\today}
+
+\begin{document}
+	
+	\maketitle
+	
+	\begin{abstract}
+		Este documento presenta la formulación matemática, la interpretación biológica y el análisis de sensibilidad global mediante muestreo de Sobol de un modelo estocástico multiescala en tiempo discreto (basado en la formulación de Hengartner) para la dinámica poblacional de garrapatas vectoras y la transmisión del Virus de la Fiebre Hemorrágica de Crimea-Congo (CCHFV). El texto define de manera rigurosa los compartimentos epidemiológicos, los procesos estocásticos intra-anuales (diarios) e interanuales (generacionales), así como las bifurcaciones dinámicas entre la extinción del patógeno, la endemicidad sostenida y la hiperinfestación.
+	\end{abstract}
+	
+	\tableofcontents
+	\newpage
+	
+	% ==============================================================================
+	\section{Fundamentos Biológicos y Glosario Epidemiológico}
+	% ==============================================================================
+	
+	Para comprender la estructura matemática del modelo, es indispensable definir los conceptos ecológicos y epidemiológicos fundamentales que rigen la interacción entre el vector, el patógeno y el hospedero:
+	
+	\begin{description}[style=nextline, leftmargin=1.5em]
+		\item[Vector (Garrapata):] Organismo artrópodo hematófago (que se alimenta de sangre) capaz de adquirir, mantener y transmitir un agente infeccioso de un animal a otro. En este modelo, las garrapatas tienen una sola generación por año (\textit{ciclo univoltino}).
+		
+		\item[Patógeno (CCHFV):] El Virus de la Fiebre Hemorrágica de Crimea-Congo (\textit{Crimean-Congo Hemorrhagic Fever Virus}), un arbovirus zoonótico mantenido en la naturaleza en un ciclo enzoótico entre garrapatas (principalmente del género \textit{Hyalomma}) y vertebrados silvestres o domésticos.
+		
+		\item[Hospedero Vertebrado ($H$):] Animal (como ganado bovino, ovino o fauna silvestre) sobre el cual las garrapatas se adhieren para ingerir sangre. El hospedero actúa como fuente de alimento y como plataforma física donde las garrapatas coinciden y se contagian entre sí.
+		
+		\item[Estado de Búsqueda (\textit{Questing}, $Q$):] Fase de vida libre en la que la garrapata espera sobre la vegetación (pastos o arbustos) hasta detectar y adherirse a un hospedero que pase cerca. Durante esta fase no se alimenta y está expuesta a la mortalidad ambiental por desecación o depredación.
+		
+		\item[Estado Adherido (\textit{On-Host}):] Fase parasitaria en la que la garrapata permanece fijada a la piel del hospedero ingiriendo sangre durante un periodo determinado (en promedio 14 días) hasta completar su ingurgitación.
+		
+		\item[Estado Desprendido (\textit{Detached}, $D$):] Fase posterior a la alimentación en la que la hembra ingurgitada (repleta de sangre) se suelta del hospedero y cae al suelo para ovipositar (poner huevos) antes de morir.
+		
+		\item[Transmisión Horizontal por Co-alimentación (\textit{Co-feeding}):] Mecanismo de contagio en el que una garrapata susceptible (sana) adquiere el virus al alimentarse simultáneamente junto a una garrapata infectada sobre el mismo hospedero, incluso si el animal hospedero no desarrolla una infección sistémica prolongada en sangre.
+		
+		\item[Transmisión Vertical o Transovárica ($f_{\text{vert}}$):] Paso directo del virus desde una garrapata hembra infectada hacia su descendencia a través de los huevos, haciendo que una fracción de las larvas nazca ya portando el patógeno sin haberse alimentado previamente.
+		
+		\item[Prevalencia ($P$):] Proporción o porcentaje de individuos infectados respecto al total de la población evaluada en un instante dado:
+		\begin{equation}
+			P(t) = \frac{I(t)}{S(t) + I(t)} \in [0, 1]
+		\end{equation}
+		Una prevalencia $P = 0$ indica ausencia total del virus (extinción del patógeno), mientras que $P > 0$ sostenida en el tiempo indica circulación endémica.
+		
+		\item[Capacidad de Carga ($K_H$) y Saturación por Carga ($M_j$):] En ecología, $K_H$ representa el número máximo de hospederos que el ecosistema puede sostener de forma estable según sus recursos. A nivel individual, $M_j$ representa el umbral de tolerancia parasitaria de un hospedero $j$; cuando la carga de garrapatas supera $M_j$, la respuesta inmunológica o el acicalamiento del animal reducen la probabilidad de que nuevas garrapatas logren adherirse.
+	\end{description}
+	
+	% ==============================================================================
+	\section{Variables de Estado y Parámetros del Modelo}
+	% ==============================================================================
+	
+	El modelo opera en dos escalas temporales acopladas:
+	\begin{enumerate}
+		\item \textbf{Escala Intra-anual (Diaria):} Indexada por $k \in \{0, 1, \dots, K_{\text{days}}\}$, donde $K_{\text{days}}$ es la duración de la temporada cálida o activa de alimentación.
+		\item \textbf{Escala Interanual (Generacional):} Indexada por $g \in \{1, 2, \dots, n_{\text{years}}\}$, que modela la transición invernal y la reproducción anual.
+	\end{enumerate}
+	
+	\subsection{Variables de Estado}
+	
+	\begin{table}[h!]
+		\centering
+		\renewcommand{\arraystretch}{1.3}
+		\begin{tabular}{@{}lll@{}}
+			\toprule
+			\textbf{Símbolo} & \textbf{Dominio} & \textbf{Descripción Biológica y Matemática} \\ \midrule
+			$S_Q(k)$ & $\mathbb{N}_0$ & Número de garrapatas susceptibles (sanas) en búsqueda en la vegetación el día $k$. \\
+			$I_Q(k)$ & $\mathbb{N}_0$ & Número de garrapatas infectadas en búsqueda en la vegetación el día $k$. \\
+			$S_{H,j}(k)$ & $\mathbb{N}_0$ & Garrapatas susceptibles adheridas al hospedero $j$ ($j = 1, \dots, H_g$) el día $k$. \\
+			$I_{H,j}(k)$ & $\mathbb{N}_0$ & Garrapatas infectadas adheridas al hospedero $j$ ($j = 1, \dots, H_g$) el día $k$. \\
+			$S_D(k)$ & $\mathbb{N}_0$ & Acumulado de hembras susceptibles alimentadas y desprendidas hasta el día $k$. \\
+			$I_D(k)$ & $\mathbb{N}_0$ & Acumulado de hembras infectadas alimentadas y desprendidas hasta el día $k$. \\
+			$S_{E,g}, I_{E,g}$ & $\mathbb{N}_0$ & Total de huevos susceptibles e infectados producidos al cierre de la generación $g$. \\
+			$H_g$ & $\mathbb{N}_0$ & Número total de hospederos vertebrados activos en la generación $g$. \\
+			$M_j$ & $\mathbb{R}^+$ & Umbral individual de saturación parasitaria del hospedero $j$. \\ \bottomrule
+		\end{tabular}
+		\caption{Variables de estado del sistema estocástico multiescala.}
+	\end{table}
+	
+	\subsection{Parámetros Demográficos y Epidemiológicos}
+	
+	\begin{table}[h!]
+		\centering
+		\renewcommand{\arraystretch}{1.3}
+		\begin{tabular}{@{}lcl@{}}
+			\toprule
+			\textbf{Parámetro} & \textbf{Valor Base} & \textbf{Definición e Interpretación} \\ \midrule
+			$n_{\text{years}}$ & $25$ & Horizonte temporal de la simulación (años/generaciones). \\
+			$K_{\text{days}}$ & $140$ & Duración de la temporada activa de actividad de vectores (días). \\
+			$\lambda_0$ & $0.20$ & Tasa basal diaria de adhesión de una garrapata a un hospedero sin saturar. \\
+			$\alpha$ & $0.08$ & Pendiente logística de saturación por carga parasitaria en el hospedero. \\
+			$\pi_{\text{inf}}$ & $0.02$ & Probabilidad diaria de transmisión por co-alimentación por cada vector infectado. \\
+			$\nu$ & $1/14$ & Tasa diaria de desprendimiento (inverso de los $14$ días medios de alimentación). \\
+			$\mu_Q$ & $0.015$ & Probabilidad diaria de mortalidad en la vegetación durante la fase de búsqueda. \\
+			$\eta$ & $100$ & Fecundidad media: número esperado de huevos por hembra desprendida. \\
+			$f_{\text{vert}}$ & $0.05$ & Probabilidad de transmisión vertical (transovárica) de madre a huevo. \\
+			$s_E$ & $0.10$ & Probabilidad de sobrevivencia invernal y eclosión de huevos a larvas en búsqueda. \\
+			$K_H$ & $60$ & Capacidad de carga ambiental de la población de hospederos vertebrados. \\
+			$r_{\text{host}}$ & $1.2$ & Tasa intrínseca de crecimiento poblacional de los hospederos (modelo Ricker). \\
+			$\theta_H$ & $3.5$ & Parámetro de dispersión (variabilidad ambiental) de los hospederos. \\
+			$m_H$ & $2.0$ & Tasa constante de inmigración anual de nuevos hospederos al sistema. \\
+			$\mu_M$ & $\ln(25)$ & Media logarítmica de la tolerancia parasitaria ($e^{\mu_M} = 25$ garrapatas/hospedero). \\
+			$\sigma_M$ & $0.60$ & Desviación estándar logarítmica (heterogeneidad de carga entre hospederos). \\ \bottomrule
+		\end{tabular}
+		\caption{Parámetros estructurales del modelo de Hengartner / CCHFV.}
+	\end{table}
+	
+	% ==============================================================================
+	\section{Formulación Matemática de la Dinámica Estocástica}
+	% ==============================================================================
+	
+	A diferencia de los modelos deterministas basados en ecuaciones diferenciales ordinarias (EDO), este modelo es una \textbf{cadena de Markov discreta estocástica}. Esto significa que cada evento biológico (adherirse, contagiarse, morir, poner huevos) se modela mediante variables aleatorias discretas, capturando la variabilidad demográfica y la posibilidad real de extinción aleatoria cuando las poblaciones son pequeñas.
+	
+	\subsection{Inicialización de la Generación $g$}
+	Al inicio de cada año $g$, se asigna a cada uno de los $H_g$ hospederos presentes una capacidad individual de tolerancia parasitaria $M_j$ extraída de una distribución log-normal, lo cual reproduce el patrón empírico de agregación parasitaria (donde pocos hospederos concentran la mayoría de las garrapatas):
+	\begin{equation}
+		M_j \stackrel{\text{i.i.d.}}{\sim} \text{LogNormal}(\mu_M, \sigma_M^2), \qquad j = 1, \dots, H_g
+	\end{equation}
+	Los compartimentos desprendidos comienzan en cero ($S_D(0) = I_D(0) = 0$), y las garrapatas en búsqueda inician con las sobrevivientes del invierno anterior ($S_Q(0) = S_{Q,\text{init}}$, $I_Q(0) = I_{Q,\text{init}}$).
+	
+	\subsection{Dinámica Diaria Intra-anual ($k = 1, \dots, K_{\text{days}}$)}
+	
+	En cada día $k$, la carga total actual sobre el hospedero $j$ es $n_{H,j}(k) = S_{H,j}(k) + I_{H,j}(k)$.
+	
+	\subsubsection*{Paso 1: Saturación y Adhesión Multinomial}
+	La presencia de garrapatas ya adheridas reduce la tasa efectiva de adhesión $\lambda_j(k)$ hacia el hospedero $j$ mediante una función sigmoide (logística) de saturación:
+	\begin{equation}
+		\text{sat}_j(k) = \frac{\exp\left(\alpha \left[n_{H,j}(k) - M_j\right]\right)}{1 + \exp\left(\alpha \left[n_{H,j}(k) - M_j\right]\right)}, \qquad \lambda_j(k) = \max\Big(0,\, \lambda_0 \left[1 - \text{sat}_j(k)\right]\Big)
+	\end{equation}
+	Sea $\Lambda(k) = \sum_{j=1}^{H_g} \lambda_j(k)$ la tasa total de atracción de todos los hospederos y $Q_{\text{tot}}(k) = S_Q(k) + I_Q(k)$ el total de garrapatas en búsqueda. La probabilidad global de que una garrapata en búsqueda encuentre algún hospedero ese día es:
+	\begin{equation}
+		p_{\text{att}}(k) = 1 - \exp\left(-\frac{\Lambda(k)}{Q_{\text{tot}}(k)}\right)
+	\end{equation}
+	El reparto de las garrapatas que logran adherirse a cada hospedero $j$ ($W_{k,j}$ susceptibles y $Z_{k,j}$ infectadas) y aquellas que permanecen en la vegetación ($W_{\text{rem}}, Z_{\text{rem}}$) sigue una distribución multinomial:
+	\begin{align}
+		(W_{k,1}, \dots, W_{k,H_g}, W_{\text{rem}}) &\sim \text{Multinomial}\big(S_Q(k),\, \mathbf{p}(k)\big) \\
+		(Z_{k,1}, \dots, Z_{k,H_g}, Z_{\text{rem}}) &\sim \text{Multinomial}\big(I_Q(k),\, \mathbf{p}(k)\big)
+	\end{align}
+	donde el vector de probabilidades es $\mathbf{p}(k) = \left( p_{\text{att}}(k)\frac{\lambda_1(k)}{\Lambda(k)}, \dots, p_{\text{att}}(k)\frac{\lambda_{H_g}(k)}{\Lambda(k)}, 1 - p_{\text{att}}(k) \right)$.
+	
+	\subsubsection*{Paso 2: Mortalidad Ambiental en la Vegetación}
+	Las garrapatas que no lograron adherirse ($W_{\text{rem}}, Z_{\text{rem}}$) sufren una mortalidad diaria independiente con probabilidad $\mu_Q$:
+	\begin{align}
+		\text{mort}_S(k) &\sim \text{Binomial}(W_{\text{rem}},\, \mu_Q), & S_Q(k+1) &= W_{\text{rem}} - \text{mort}_S(k) \\
+		\text{mort}_I(k) &\sim \text{Binomial}(Z_{\text{rem}},\, \mu_Q), & I_Q(k+1) &= Z_{\text{rem}} - \text{mort}_I(k)
+	\end{align}
+	
+	\subsubsection*{Paso 3: Transmisión On-Host y Desprendimiento}
+	Sobre el hospedero $j$, si existen $I_{H,j}(k)$ garrapatas infectadas, la probabilidad de que una garrapata susceptible evite el contagio de todas ellas en el día $k$ es $(1 - \pi_{\text{inf}})^{I_{H,j}(k)}$. Por lo tanto, la probabilidad diaria de infectarse por co-alimentación es:
+	\begin{equation}
+		p_{\text{inf},j}(k) = 1 - (1 - \pi_{\text{inf}})^{I_{H,j}(k)}
+	\end{equation}
+	El número de nuevos contagios ($V_{k,j}$) y el número de garrapatas que completan su alimentación y se desprenden ($U_{S,j}, U_{I,j}$) se modelan mediante procesos binomiales:
+	\begin{align}
+		V_{k,j} &\sim \text{Binomial}\big(S_{H,j}(k),\, p_{\text{inf},j}(k)\big) \\
+		U_{S,j} &\sim \text{Binomial}\big(S_{H,j}(k),\, \nu\big) \\
+		U_{I,j} &\sim \text{Binomial}\big(I_{H,j}(k),\, \nu\big)
+	\end{align}
+	Finalmente, se actualizan los compartimentos sobre cada hospedero y los acumulados de hembras desprendidas:
+	\begin{align}
+		S_{H,j}(k+1) &= \max\big(0,\, S_{H,j}(k) + W_{k,j} - V_{k,j} - U_{S,j}\big) \\
+		I_{H,j}(k+1) &= \max\big(0,\, I_{H,j}(k) + Z_{k,j} + V_{k,j} - U_{I,j}\big) \\
+		S_D(k+1) &= S_D(k) + \sum_{j=1}^{H_g} U_{S,j}, \qquad I_D(k+1) = I_D(k) + \sum_{j=1}^{H_g} U_{I,j}
+	\end{align}
+	
+	\subsection{Transición Interanual y Reproducción ($g \to g+1$)}
+	
+	Al finalizar el día $K_{\text{days}}$, las hembras desprendidas producen huevos según un proceso de Poisson con tasa $\eta$:
+	\begin{equation}
+		E_{\text{from }S} \sim \text{Poisson}\big(\eta \, S_D(K_{\text{days}})\big), \qquad E_{\text{from }I} \sim \text{Poisson}\big(\eta \, I_D(K_{\text{days}})\big)
+	\end{equation}
+	De los huevos puestos por hembras infectadas, una fracción $f_{\text{vert}}$ hereda el virus por transmisión transovárica, mientras que el resto nace susceptible:
+	\begin{equation}
+		I_{E,g} \sim \text{Binomial}\big(E_{\text{from }I},\, f_{\text{vert}}\big), \qquad S_{E,g} = E_{\text{from }S} + \big(E_{\text{from }I} - I_{E,g}\big)
+	\end{equation}
+	Durante el invierno, los huevos sobreviven con probabilidad $s_E$ para constituir la cohorte en búsqueda del año $g+1$:
+	\begin{equation}
+		S_{Q,\text{init}}^{(g+1)} \sim \text{Binomial}(S_{E,g},\, s_E), \qquad I_{Q,\text{init}}^{(g+1)} \sim \text{Binomial}(I_{E,g},\, s_E)
+	\end{equation}
+	Paralelamente, la población de hospederos evoluciona según un modelo estocástico de Ricker con inmigración $m_H$ y sobredispersión ambiental Binomial Negativa:
+	\begin{equation}
+		\mu_H^{(g+1)} = H_g \exp\left(r_{\text{host}} \left[1 - \frac{H_g}{K_H}\right]\right) + m_H, \qquad H_{g+1} \sim \text{NegBin}\big(\mu = \mu_H^{(g+1)},\, \text{size} = \theta_H\big)
+	\end{equation}
+	
+	% ==============================================================================
+	\section{Análisis de Sensibilidad Global mediante Muestreo de Sobol}
+	% ==============================================================================
+	
+	En modelos complejos y no lineales, variar un parámetro a la vez (\textit{One-At-a-Time}) es insuficiente porque ignora las interacciones entre variables. El \textbf{método de Sobol} es una técnica de análisis de sensibilidad global basada en la descomposición de la varianza.
+	
+	\subsection{Secuencias de Cuasi-Monte Carlo (Muestreo de Sobol)}
+	En lugar de generar puntos puramente aleatorios (que suelen dejar regiones vacías o formar cúmulos por azar), el muestreo de Sobol utiliza secuencias de baja discrepancia para distribuir $N$ combinaciones de parámetros de manera casi uniforme en todo el hiperespacio de entrada $\Omega$. En el análisis presentado, se exploró simultáneamente el plano bidimensional formado por la duración de la temporada $K_{\text{days}} \in [100, 180]$ y la tasa basal de adhesión $\lambda_0 \in [0.2, 2.0]$.
+	
+	\subsection{Descomposición de la Varianza e Índices de Sobol}
+	Sea $Y = f(X_1, X_2, \dots, X_p)$ una salida escalar del modelo (por ejemplo, la prevalencia en el año $10$ o en el año $25$). La varianza total $V(Y)$ puede descomponerse ortogonalmente como:
+	\begin{equation}
+		V(Y) = \sum_{i=1}^{p} V_i + \sum_{1 \le i < j \le p} V_{ij} + \dots + V_{1,2,\dots,p}
+	\end{equation}
+	donde $V_i = V_{X_i}\big(E_{\mathbf{X}_{\sim i}}[Y \mid X_i]\big)$ es la varianza explicada únicamente por el efecto principal del parámetro $X_i$, y $V_{ij}$ es la varianza debida a la interacción entre $X_i$ y $X_j$. A partir de esto se definen dos métricas fundamentales:
+	\begin{itemize}
+		\item \textbf{Índice de Sobol de Primer Orden ($S_i$):} Mide la contribución directa e individual del parámetro $X_i$ a la varianza de la prevalencia, sin contar interacciones:
+		\begin{equation}
+			S_i = \frac{V_i}{V(Y)} \in [0, 1]
+		\end{equation}
+		\item \textbf{Índice de Sobol Total ($S_{Ti}$):} Mide la contribución total de $X_i$, incluyendo su efecto individual más todas sus interacciones de cualquier orden con los demás parámetros:
+		\begin{equation}
+			S_{Ti} = 1 - \frac{V_{\mathbf{X}_{\sim i}}\big(E_{X_i}[Y \mid \mathbf{X}_{\sim i}]\big)}{V(Y)}
+		\end{equation}
+	\end{itemize}
+	
+	\subsection{Superficies de Respuesta mediante GAM}
+	Debido a la naturaleza estocástica del modelo, dos simulaciones con parámetros muy cercanos pueden arrojar valores ligeramente distintos por puro azar demográfico. Para extraer la tendencia estructural limpia sobre los puntos de Sobol, se ajusta un \textbf{Modelo Aditivo Generalizado (GAM)}:
+	\begin{equation}
+		\mathbb{E}[P \mid K_{\text{days}}, \lambda_0] = \beta_0 + s(K_{\text{days}}, \lambda_0)
+	\end{equation}
+	donde $s(\cdot)$ es una función suave bidimensional (\textit{thin-plate regression spline}). Las curvas de nivel (isolíneas) resultantes muestran que los gradientes de prevalencia son casi horizontales: la varianza está dominada casi por completo por $\lambda_0$ ($S_{\lambda_0} \gg S_{K_{\text{days}}}$), identificando un umbral crítico en $\lambda_0 \approx 0.80$ por debajo del cual la prevalencia es nula.
+	
+	% ==============================================================================
+	\section{Regímenes Biológicos y Bifurcaciones al Variar Parámetros}
+	% ==============================================================================
+	
+	Al modificar los parámetros clave de contacto y transmisión ($\lambda_0$, $\pi_{\text{inf}}$, $f_{\text{vert}}$ y $\mu_M$), el sistema transita entre tres regímenes o estados eco-epidemiológicos cualitativamente distintos, análogos a cruzar el umbral del número reproductivo básico ($R_0 = 1$):
+	
+	\subsection{Estado 1: Régimen Subcrítico o de Extinción ($R_0 < 1$)}
+	\begin{itemize}
+		\item \textbf{Condición paramétrica:} Valores bajos de adhesión ($\lambda_0 < 0.80$, como en el escenario base $\lambda_0 = 0.20$), baja eficiencia de co-alimentación ($\pi_{\text{inf}} = 0.02$) y baja transmisión vertical ($f_{\text{vert}} = 0.05$).
+		\item \textbf{Dinámica biológica:} La tasa a la que las garrapatas encuentran hospederos es inferior a la tasa de mortalidad diaria en la vegetación ($\mu_Q$). Muy pocas garrapatas coinciden simultáneamente sobre un mismo animal, impidiendo la transmisión por co-alimentación. Asimismo, la combinación de transmisión vertical e invernal ($f_{\text{vert}} \cdot s_E = 0.005$) es insuficiente para reponer las pérdidas interanuales.
+		\item \textbf{Desenlace:} Tanto la prevalencia del virus como (en casos extremos) la población de garrapatas colapsan hacia cero en las primeras generaciones (\textit{extinción estocástica}). Epidemiológicamente, el ecosistema es incapaz de sostener un foco natural del virus.
+	\end{itemize}
+	
+	\subsection{Estado 2: Régimen Endémico Sostenido ($R_0 > 1$ con Saturación Moderada)}
+	\begin{itemize}
+		\item \textbf{Condición paramétrica:} Superación del umbral crítico de adhesión ($\lambda_0 \in [0.85, 1.20]$), mayor probabilidad de contagio on-host ($\pi_{\text{inf}} \approx 0.07$) y refuerzo del reservorio transovárico ($f_{\text{vert}} \approx 0.15$), manteniendo la tolerancia media de los hospederos en $\mu_M = \ln(25)$.
+		\item \textbf{Dinámica biológica:} Las garrapatas se adhieren con suficiente rapidez para formar grupos de co-alimentación sobre los hospederos, permitiendo que el virus salte de vectores infectados a susceptibles antes de que se desprendan. No obstante, la función logística de saturación ($\text{sat}_j$) frena la acumulación excesiva cuando un animal alcanza alrededor de $25$ garrapatas, regulando de forma natural el tamaño poblacional del vector.
+		\item \textbf{Desenlace:} El sistema alcanza un \textbf{equilibrio endémico estocástico} (estacionario a partir del año $10$). El virus persiste indefinidamente en la naturaleza con una prevalencia baja pero estable (típicamente entre el $0.5\%$ y el $8\%$), oscilando suavemente al ritmo de las fluctuaciones demográficas de los hospederos. Este estado refleja fielmente los focos enzoóticos silenciosos observados en la naturaleza para el CCHFV.
+	\end{itemize}
+	
+	\subsection{Estado 3: Régimen de Hiperinfestación y Amplificación Epidémica}
+	\begin{itemize}
+		\item \textbf{Condición paramétrica:} Altas tasas de adhesión ($\lambda_0 \ge 1.20$) combinadas con un incremento en la capacidad de carga individual de los hospederos ($\mu_M = \ln(60)$ o superior) y alta densidad de hospederos ($K_H$).
+		\item \textbf{Dinámica biológica:} Al relajarse el freno inmunológico o de acicalamiento de los hospederos ($M_j$ elevado), cada animal soporta cargas parasitarias masivas sin saturarse. La probabilidad diaria de contagio $p_{\text{inf},j}(k) = 1 - (1 - \pi_{\text{inf}})^{I_{H,j}(k)}$ crece exponencialmente con el número de garrapatas infectadas adheridas, convirtiendo a cada hospedero en un amplificador viral de alta eficiencia.
+		\item \textbf{Desenlace:} Se produce una explosión en la abundancia total de garrapatas desprendidas, una producción masiva de huevos y un salto significativo en la prevalencia endémica. En términos de salud pública y veterinaria (por ejemplo, en sistemas ganaderos intensivos sin control acaricida), este régimen representa un escenario de alto riesgo de brotes zoonóticos hacia humanos.
+	\end{itemize}
+	
+\end{document}
