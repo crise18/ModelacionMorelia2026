@@ -1,0 +1,258 @@
+---
+title: "Modelo Estocástico Compartimental de Dinámica y Transmisión en Garrapatas"
+subtitle: "Investigación Reproducible en Biología Matemática"
+author: "Investigación Reproducible"
+date: today
+format: pdf #html
+  #revealjs:
+  #  theme: dracula # Usa un tema válido (default, dark, simple, sky, etc.) 
+  #  slide-number: true 
+  #  chalkboard: true 
+  #  scrollable: true
+editor: visual
+---
+
+# Introducción y Supuestos Biológicos
+
+Este documento presenta la formulación matemática y computacional en **R** para un modelo compartimental estocástico que describe la dinámica poblacional de garrapatas y la transmisión de patógenos.
+
+## Supuestos Principales del Modelo
+
+1.  **Mortalidad Unificada (**$\mu$): Se asume una misma tasa de mortalidad natural $\mu$ para todas las etapas del ciclo biológico (huevos/larvas, garrapatas en vegetación, garrapatas adheridas al hospedero y garrapatas en desprendimiento).
+2.  **Adhesión Poissoniana**: La llegada de garrapatas a los hospederos desde la vegetación sigue un proceso estocástico de Poisson con tasa $\lambda$.
+3.  **Infección Horizontal *On-Host***: El contagio entre garrapatas ocurre únicamente sobre el hospedero cuando coinciden individuos susceptibles e infectados.
+4.  **Transmisión Vertical (Transovárica)**: Una proporción $v$ de la descendencia de hembras infectadas nace directamente infectada.
+5.  **Desprendimiento Estocástico**: Las garrapatas alimentadas se desprenden del hospedero con probabilidad $\nu$.
+
+------------------------------------------------------------------------
+
+# Definición de Variables y Parámetros
+
+## Variables de Estado
+
+| Variable | Descripción | Estado Epidemiológico |
+|:-----------------------|:-----------------------|:-----------------------|
+| $Q_{S,k}$ | Garrapatas susceptibles en búsqueda (*questing*) en vegetación | Susceptible |
+| $Q_{I,k}$ | Garrapatas infectadas en búsqueda (*questing*) en vegetación | Infectada |
+| $S_{k,j}$ | Garrapatas susceptibles adheridas al hospedero $j$ en el paso $k$ | Susceptible |
+| $I_{k,j}$ | Garrapatas infectadas adheridas al hospedero $j$ en el paso $k$ | Infectada |
+| $U_{S,k,j}$ | Garrapatas susceptibles que se desprenden del hospedero $j$ | Susceptible |
+| $U_{I,k,j}$ | Garrapatas infectadas que se desprenden del hospedero $j$ | Infectada |
+| $B_{S,k}$ | Huevos/Larvas susceptibles nacidos en el paso $k$ | Susceptible |
+| $B_{I,k}$ | Huevos/Larvas infectados nacidos en el paso $k$ | Infectada |
+
+## Parámetros del Modelo
+
+| Parámetro | Descripción | Rango / Naturaleza |
+|:-----------------------|:-----------------------|:-----------------------|
+| $\lambda$ | Tasa de adhesión de garrapatas por hospedero por paso de tiempo | Promedio Poisson ($\lambda > 0$) |
+| $\pi$ | Probabilidad de transmisión de infección por contacto *on-host* | Probabilidad ($0 \le \pi \le 1$) |
+| $\nu$ | Tasa/Probabilidad de desprendimiento del hospedero | Probabilidad Binomial ($0 < \nu \le 1$) |
+| $\mu$ | **Tasa única de mortalidad** (aplicada a todas las etapas) | Probabilidad ($0 < \mu < 1$) |
+| $r_{\text{garr}}$ | Tasa de natalidad (huevos depositados por hembra alimentada) | Tasa reproductiva ($r_{\text{garr}} > 0$) |
+| $v$ | Eficiencia de transmisión vertical (transovárica) | Probabilidad ($0 \le v \le 1$) |
+| $H$ | Número total de hospederos en el sistema | Entero positivo |
+
+------------------------------------------------------------------------
+
+# Formulación Matemática del Modelo (Paso $k \to k+1$)
+
+### 1. Dinámica *On-Host* (Hospedero $j$)
+
+En cada paso $k$, la prevalencia ambiental es $q_k = \frac{Q_{I,k}}{Q_{S,k} + Q_{I,k}}$.
+
+-   **Fijación estocástica**: $$W_{k+1, j} \sim \text{Poisson}((1 - q_k)\lambda), \quad Z_{k+1, j} \sim \text{Poisson}(q_k\lambda)$$
+
+-   **Infección horizontal**: $$V_{k+1, j} \sim \text{Binom}\left(S_{k,j}, \, 1 - e^{-\pi I_{k,j}}\right)$$
+
+-   **Desprendimiento del hospedero**: $$U_{S,k,j} \sim \text{Binom}(S_{k,j} - V_{k+1,j}, \, \nu), \quad U_{I,k,j} \sim \text{Binom}(I_{k,j}, \, \nu)$$
+
+-   **Actualización *on-host* con mortalidad** $\mu$: $$S_{k+1, j} = \max\left(0, \, S_{k,j} + W_{k+1, j} - V_{k+1, j} - U_{S,k,j} - \mu S_{k,j}\right)$$ $$I_{k+1, j} = \max\left(0, \, I_{k,j} + Z_{k+1, j} + V_{k+1, j} - U_{I,k,j} - \mu I_{k,j}\right)$$
+
+### 2. Desprendimiento y Oviposición ($U \to B$)
+
+-   **Sobrevivientes de la caída con tasa** $\mu$: $$U_{S,k}^{\text{sob}} = (1 - \mu) \sum_{j=1}^H U_{S,k,j}, \quad U_{I,k}^{\text{sob}} = (1 - \mu) \sum_{j=1}^H U_{I,k,j}$$
+
+-   **Nacimiento de huevos/larvas con transmisión vertical** $v$: $$B_{S,k}^{\text{nacidos}} = r_{\text{garr}} \, U_{S,k}^{\text{sob}} + (1 - v) \, r_{ ext{garr}} \, U_{I,k}^{\text{sob}}$$ $$B_{I,k}^{\text{nacidos}} = v \, r_{ ext{garr}} \, U_{I,k}^{\text{sob}}$$
+
+-   **Desarrollo a fase en búsqueda con mortalidad** $\mu$: $$B_{S,k+1} = (1 - \mu) \, B_{S,k}^{\text{nacidos}}, \quad B_{I,k+1} = (1 - \mu) \, B_{I,k}^{\text{nacidos}}$$
+
+### 3. Actualización en Vegetación ($Q_S, Q_I$)
+
+$$Q_{S,k+1} = \max\left(0, \, Q_{S,k} + B_{S,k+1} - \sum_{j=1}^H W_{k+1, j} - \mu Q_{S,k}\right)$$ $$Q_{I,k+1} = \max\left(0, \, Q_{I,k} + B_{I,k+1} - \sum_{j=1}^H Z_{k+1, j} - \mu Q_{I,k}\right)$$
+
+------------------------------------------------------------------------
+
+# Código de Simulación en R
+
+El siguiente bloque de código implementa la simulación estocástica completa del sistema en **R**.
+
+```{r}
+#| label: simulacion-modelo
+#| warning: false
+#| message: false
+
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+
+# Set seed para reproducibilidad
+set.seed(123)
+
+# ---------------------------------------------------------
+# 1. PARÁMETROS DEL MODELO
+# ---------------------------------------------------------
+T_pasos  <- 150        # Número de pasos de tiempo
+H        <- 20         # Número de hospederos
+lambda   <- 5.0        # Tasa promedio de adhesión Poisson por hospedero
+pi_trans <- 0.08       # Probabilidad de infección horizontal por contacto
+nu       <- 0.25       # Tasa de desprendimiento del hospedero
+mu       <- 0.05       # TASA ÚNICA DE MORTALIDAD para todas las fases
+r_garr   <- 0.0001        # probabilidad de natalidad por garrapata alimentada
+v_vert   <- 0.30       # Tasa de transmisión vertical (transovárica)
+N_huevos <- 2000       # Numero de huevos por puesta por garrapata
+
+# ---------------------------------------------------------
+# 2. INICIALIZACIÓN DE VARIABLES DE ESTADO
+# ---------------------------------------------------------
+Q_S <- numeric(T_pasos)
+Q_I <- numeric(T_pasos)
+Q_S[1] <- 1000
+Q_I[1] <- 50
+
+# Garrapatas en hospederos: Matrices (pasos x hospederos)
+S_host <- matrix(0, nrow = T_pasos, ncol = H)
+I_host <- matrix(0, nrow = T_pasos, ncol = H)
+
+# Inicializar algunas garrapatas en hospederos
+S_host[1, ] <- rpois(H, lambda = 3)
+I_host[1, ] <- rbinom(H, size = S_host[1, ], prob = 0.05)
+S_host <- S_host-I_host
+
+# Vectors de seguimiento de huevos/larvas
+B_S <- numeric(T_pasos)
+B_I <- numeric(T_pasos)
+
+# Intervencion humana
+n <- 0 # numero de intervenciones en el año (equiespaciadas)
+frecuencia <- floor(T_pasos/(n+1))
+if(n>0){
+intervention <- seq(frecuencia,max(frecuencia,T_pasos-frecuencia), by = frecuencia)
+}else{intervention <- c(T_pasos+1)}
+
+
+# ---------------------------------------------------------
+# 3. BUCLE DE SIMULACIÓN ESTOCÁSTICA
+# ---------------------------------------------------------
+for (k in 1:(T_pasos - 1)){
+  # Prevalencia ambiental actual
+  total_Q <- Q_S[k] + Q_I[k]
+  q_k <- if (total_Q > 0) Q_I[k] / total_Q else 0
+  
+  # Contadores acumulados para el paso k
+  U_S_total <- 0
+  U_I_total <- 0
+  W_sum <- 0
+  Z_sum <- 0
+  
+  
+  # Dinámica sobre cada hospedero j
+  for (j in 1:H) {
+    # 1. Adhesión desde vegetación
+    W_kj <- rpois(1, lambda = (1 - q_k) * lambda)
+    Z_kj <- rpois(1, lambda = q_k * lambda)
+    W_sum <- W_sum + W_kj
+    Z_sum <- Z_sum + Z_kj
+    
+    # 2. Infección horizontal on-host
+    prob_inf <- 1 - exp(-pi_trans * I_host[k, j])
+    V_kj <- rbinom(1, size = S_host[k, j], prob = prob_inf)
+    
+    # 3. Desprendimiento
+    U_S_kj <- rbinom(1, size = max(0, S_host[k, j] - V_kj), prob = nu)
+    U_I_kj <- rbinom(1, size = I_host[k, j], prob = nu)
+    
+    U_S_total <- U_S_total + U_S_kj
+    U_I_total <- U_I_total + U_I_kj
+    
+    # 4. Actualización en hospedero j con mortalidad mu
+    S_next <- S_host[k, j] + W_kj - V_kj - U_S_kj - rbinom(1, size = S_host[k, j], prob = mu)
+    I_next <- I_host[k, j] + Z_kj + V_kj - U_I_kj - rbinom(1, size = I_host[k, j], prob = mu)
+    
+    if( k %in% intervention ){
+      S_host[k+1,j] <- 0
+      I_host[k+1,j] <- 0
+    }else{
+      S_host[k + 1, j] <- max(0, S_next)
+      I_host[k + 1, j] <- max(0, I_next)}
+  }
+  # 5. Desprendimiento y supervivencia con mortalidad mu
+  U_S_sob <- (1 - mu) * U_S_total
+  U_I_sob <- (1 - mu) * U_I_total
+  
+  # 6. Oviposición y transmisión vertical
+  B_S_nacidos <- N_huevos * r_garr * U_S_sob + N_huevos * (1 - v_vert) * r_garr * U_I_sob
+  B_I_nacidos <- N_huevos * v_vert * r_garr * U_I_sob
+  
+  # Huevos/larvas que sobreviven mortalidad mu para pasar a questing
+  B_S[k + 1] <- (1 - mu) * B_S_nacidos
+  B_I[k + 1] <- (1 - mu) * B_I_nacidos
+  
+  # 7. Actualización de vegetación (Questing) con mortalidad mu
+  Q_S_next <- Q_S[k] + B_S[k + 1] - W_sum - rbinom(1, size = round(Q_S[k]), prob = mu)
+  Q_I_next <- Q_I[k] + B_I[k + 1] - Z_sum - rbinom(1, size = round(Q_I[k]), prob = mu)
+  
+  Q_S[k + 1] <- max(0, Q_S_next)
+  Q_I[k + 1] <- max(0, Q_I_next)
+}
+
+# ---------------------------------------------------------
+# 4. PROCESAMIENTO Y VISUALIZACIÓN DE RESULTADOS
+# ---------------------------------------------------------
+df_res <- data.frame(
+  Paso = 1:T_pasos,
+  Questing_Susceptibles = Q_S,
+  Questing_Infectadas = Q_I,
+  OnHost_Susceptibles_Prom = rowMeans(S_host),
+  OnHost_Infectadas_Prom = rowMeans(I_host),
+  Larvas_Susceptibles = B_S,
+  Larvas_Infectadas = B_I
+)
+
+# Formato largo para ggplot
+df_largo <- df_res %>%
+  pivot_longer(cols = -Paso, names_to = "Compartimento", values_to = "Poblacion")
+
+ggplot(df_largo, aes(x = Paso, y = Poblacion, color = Compartimento)) +
+  geom_line(linewidth = 1) +
+  facet_wrap(~ Compartimento, scales = "free_y", ncol = 2) +
+  theme_minimal() +
+  labs(
+    title = "Simulación Estocástica del Modelo Compartimental de Garrapatas",
+    subtitle = "Tasa de mortalidad unificada (mu = 0.05) en todas las fases",
+    x = "Paso de Tiempo (k)",
+    y = "Número de Garrapatas / Promedio por Hospedero"
+  ) +
+  theme(legend.position = "none")
+```
+
+------------------------------------------------------------------------
+
+# Instrucciones para Compilar en RStudio
+
+Para visualizar este documento como un reporte interactivo en HTML o PDF:
+
+1.  **Guardar el archivo**: Guarda este código con extensión `.qmd` (por ejemplo, `modelo_garrapatas.qmd`).
+
+2.  **Abrir en RStudio**: Abre RStudio (versión 2022.07 o posterior recomendada) y abre el archivo `modelo_garrapatas.qmd`.
+
+3.  **Instalar paquetes necesarios**: Asegúrate de tener instalados los paquetes ejecutando en la consola de R:
+
+    ``` r
+    install.packages(c("quarto", "ggplot2", "dplyr", "tidyr"))
+    ```
+
+4.  **Compilar (Render)**:
+
+    -   Haz clic en el botón **Render** (con el ícono de una flecha azul) en la parte superior del editor de RStudio.
+    -   O presiona el atajo de teclado `Ctrl + Shift + K` (en Windows/Linux) o `Cmd + Shift + K` (en Mac).
