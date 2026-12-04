@@ -38,7 +38,7 @@ params_cchfv <- list(
   sigma_M  = 0.60       # Strong right-skewed tick aggregation across hosts
 )
 
-param   <- params_cchfv
+params   <- params_cchfv
 
 # ------------------------------------------------------------------------------
 # 2. INITIALIZATION (GENERATION 1)
