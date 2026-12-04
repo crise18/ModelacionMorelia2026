@@ -1,0 +1,247 @@
+---
+title: "Simulación Multiescala de Dinámica de Garrapatas (Hengartner / CCHFV)"
+format:
+  html:
+    toc: true
+    code-fold: false
+    theme: default
+execute:
+  warning: false
+  message: false
+---
+
+## Configuración Inicial y Librerías
+
+```{r}
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+
+
+params <- list(
+  n_years  = 25,       # Horizonte a 25 años
+  K_days   = 140,      # Temporada activa (140 días)
+  lambda_0 = 0.20,     # Tasa baseline de adhesión
+  alpha    = 0.08,     # Parámetro de saturación por carga
+  pi_inf   = 0.02,     # Contagio diario on-host
+  nu       = 1 / 14,   # Tasa de desprendimiento (permanencia de 14 días)
+  mu_Q     = 0.015,    # Mortalidad diaria en vegetación
+  eta      = 100,      # Huevos por hembra alimentada desprendida
+  f_vert   = 0.05,     # Transmisión vertical (transovárica)
+  s_E      = 0.10,     # Sobrevivencia invernal
+  K_H      = 60,       # Capacidad de carga de hospederos
+  r_host   = 1.2,      # Crecimiento intrínseco de hospederos
+  theta_H  = 3.5,      # Variabilidad ambiental (Ricker)
+  m_H      = 2.0,      # Inmigración de hospederos
+  mu_M     = log(25),  # Mediana lognormal (25 garrapatas/hospedero)
+  sigma_M  = 0.60      # Heterogeneidad de carga entre hospederos
+)
+
+sim_history <- vector("list", params$n_years)
+
+H_current <- 40
+S_Q_init  <- 2000
+I_Q_init  <- 200
+
+for (g in 1:params$n_years) {
+  
+  M_hosts <- if (H_current > 0) {
+    rlnorm(H_current, meanlog = params$mu_M, sdlog = params$sigma_M)
+  } else {
+    numeric(0)
+  }
+  
+  S_Q_vec <- numeric(params$K_days + 1)
+  I_Q_vec <- numeric(params$K_days + 1)
+  S_D_vec <- numeric(params$K_days + 1)
+  I_D_vec <- numeric(params$K_days + 1)
+  
+  S_Q_vec[1] <- S_Q_init
+  I_Q_vec[1] <- I_Q_init
+  S_D_vec[1] <- 0
+  I_D_vec[1] <- 0
+  
+  S_H_mat <- matrix(0, nrow = params$K_days + 1, ncol = H_current)
+  I_H_mat <- matrix(0, nrow = params$K_days + 1, ncol = H_current)
+  
+  for (k in 1:params$K_days) {
+    s_q <- S_Q_vec[k]
+    i_q <- I_Q_vec[k]
+    
+    # Condición de extinción temprana en la temporada
+    if (H_current == 0 || (s_q + i_q == 0 && sum(S_H_mat[k, ] + I_H_mat[k, ]) == 0)) {
+      S_Q_vec[(k + 1):(params$K_days + 1)] <- s_q
+      I_Q_vec[(k + 1):(params$K_days + 1)] <- i_q
+      S_D_vec[(k + 1):(params$K_days + 1)] <- S_D_vec[k]
+      I_D_vec[(k + 1):(params$K_days + 1)] <- I_D_vec[k]
+      break
+    }
+    
+    s_h <- S_H_mat[k, ]
+    i_h <- I_H_mat[k, ]
+    n_h <- s_h + i_h
+    
+    # Adhesión dependiente de saturación
+    sat_factor   <- exp(params$alpha * (n_h - M_hosts)) / (1 + exp(params$alpha * (n_h - M_hosts)))
+    lambda_j     <- pmax(0, params$lambda_0 * (1 - sat_factor))
+    total_lambda <- sum(lambda_j)
+    total_q      <- s_q + i_q
+    
+    if (total_q > 0 && total_lambda > 0) {
+      p_att      <- 1 - exp(-total_lambda / total_q)
+      host_probs <- lambda_j / total_lambda
+      probs_all  <- c(p_att * host_probs, 1 - p_att)
+      
+      att_S <- as.vector(rmultinom(1, size = s_q, prob = probs_all))
+      att_I <- as.vector(rmultinom(1, size = i_q, prob = probs_all))
+      
+      W_k   <- att_S[1:H_current]
+      W_rem <- att_S[H_current + 1]
+      Z_k   <- att_I[1:H_current]
+      Z_rem <- att_I[H_current + 1]
+    } else {
+      W_k   <- rep(0, H_current)
+      W_rem <- s_q
+      Z_k   <- rep(0, H_current)
+      Z_rem <- i_q
+    }
+    
+    # Mortalidad en vegetación (questing)
+    mort_S <- rbinom(1, size = W_rem, prob = params$mu_Q)
+    mort_I <- rbinom(1, size = Z_rem, prob = params$mu_Q)
+    
+    S_Q_vec[k + 1] <- W_rem - mort_S
+    I_Q_vec[k + 1] <- Z_rem - mort_I
+    
+    # Transmisión y desprendimiento on-host
+    p_inf_host <- 1 - (1 - params$pi_inf)^i_h
+    V_k <- rbinom(H_current, size = s_h, prob = p_inf_host)
+    U_S <- rbinom(H_current, size = s_h, prob = params$nu)
+    U_I <- rbinom(H_current, size = i_h, prob = params$nu)
+    
+    S_H_mat[k + 1, ] <- pmax(0, s_h + W_k - V_k - U_S)
+    I_H_mat[k + 1, ] <- pmax(0, i_h + Z_k + V_k - U_I)
+    
+    S_D_vec[k + 1] <- S_D_vec[k] + sum(U_S)
+    I_D_vec[k + 1] <- I_D_vec[k] + sum(U_I)
+  }
+  
+  # Reproducción y transmisión transovárica al final de la temporada
+  S_D_end <- S_D_vec[params$K_days + 1]
+  I_D_end <- I_D_vec[params$K_days + 1]
+  
+  eggs_from_S <- rpois(1, lambda = params$eta * S_D_end)
+  eggs_from_I <- rpois(1, lambda = params$eta * I_D_end)
+  
+  I_E_gen <- rbinom(1, size = eggs_from_I, prob = params$f_vert)
+  S_E_gen <- eggs_from_S + (eggs_from_I - I_E_gen)
+  
+  sim_history[[g]] <- list(
+    generation = g,
+    H          = H_current,
+    M_hosts    = M_hosts,
+    S_Q        = S_Q_vec,
+    I_Q        = I_Q_vec,
+    S_H        = S_H_mat,
+    I_H        = I_H_mat,
+    S_D        = S_D_vec,
+    I_D        = I_D_vec,
+    S_E        = S_E_gen,
+    I_E        = I_E_gen
+  )
+  
+  # Dinámica interanual (invierno y crecimiento de hospederos Ricker)
+  if (g < params$n_years) {
+    S_Q_init <- rbinom(1, size = S_E_gen, prob = params$s_E)
+    I_Q_init <- rbinom(1, size = I_E_gen, prob = params$s_E)
+    
+    mu_H_next <- H_current * exp(params$r_host * (1 - H_current / params$K_H)) + params$m_H
+    H_current <- rnbinom(1, mu = mu_H_next, size = params$theta_H)
+  }
+}
+
+gen1 <- sim_history[[1]]
+
+df_diario <- data.frame(
+  Dia = 0:params$K_days,
+  `Búsqueda: Susceptibles (Q_S)`     = gen1$S_Q,
+  `Búsqueda: Infectadas (Q_I)`       = gen1$I_Q,
+  `On-Host: Susceptibles (Promedio)` = rowMeans(gen1$S_H),
+  `On-Host: Infectadas (Promedio)`   = rowMeans(gen1$I_H),
+  `Desprendidas Acum: Susceptibles`  = gen1$S_D,
+  `Desprendidas Acum: Infectadas`    = gen1$I_D,
+  check.names = FALSE
+)
+
+df_diario_largo <- df_diario %>%
+  pivot_longer(cols = -Dia, names_to = "Compartimento", values_to = "Poblacion")
+
+ggplot(df_diario_largo, aes(x = Dia, y = Poblacion, color = Compartimento)) +
+  geom_line(linewidth = 1) +
+  facet_wrap(~ Compartimento, scales = "free_y", ncol = 2) +
+  theme_minimal(base_size = 12) +
+  labs(
+    title    = "Figura 1: Dinámica Intra-anual Diaria de Garrapatas (Año 1)",
+    subtitle = "Motor estocástico multiescala visualizado en ggplot2",
+    x        = "Día de la Temporada Activa (k)",
+    y        = "Población / Abundancia"
+  ) +
+  theme(
+    legend.position = "none",
+    strip.text      = element_text(face = "bold")
+  )
+
+df_anual <- data.frame(
+  Anio = 1:params$n_years,
+  Prevalencia_Inicial = sapply(sim_history, function(g) {
+    tot <- g$S_Q[1] + g$I_Q[1]
+    if (tot == 0) 0 else g$I_Q[1] / tot
+  }),
+  Hospederos          = sapply(sim_history, function(g) g$H),
+  Huevos_Susceptibles = sapply(sim_history, function(g) g$S_E),
+  Huevos_Infectados   = sapply(sim_history, function(g) g$I_E)
+)
+
+df_anual_largo <- df_anual %>%
+  pivot_longer(
+    cols      = c(Prevalencia_Inicial, Hospederos, Huevos_Susceptibles, Huevos_Infectados),
+    names_to  = "Variable",
+    values_to = "Valor"
+  )
+
+ggplot(df_anual_largo, aes(x = Anio, y = Valor, color = Variable)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  facet_wrap(~ Variable, scales = "free_y", ncol = 2) +
+  theme_minimal(base_size = 12) +
+  labs(
+    title    = "Figura 2: Evolución Multianual de Prevalencia, Hospederos y Producción de Huevos",
+    subtitle = "Simulación a 25 años con dinámica Ricker e infectividad transovárica",
+    x        = "Año / Generación (g)",
+    y        = "Valor"
+  ) +
+  theme(
+    legend.position = "none",
+    strip.text      = element_text(face = "bold")
+  )
+
+df_hosts_yr1 <- as.data.frame(gen1$S_H + gen1$I_H)
+colnames(df_hosts_yr1) <- paste0("Hospedero_", 1:gen1$H)
+df_hosts_yr1$Dia <- 0:params$K_days
+
+df_hosts_largo <- df_hosts_yr1 %>%
+  pivot_longer(cols = -Dia, names_to = "Hospedero", values_to = "Carga_Ticks")
+
+ggplot(df_hosts_largo, aes(x = Dia, y = Carga_Ticks, group = Hospedero, color = Hospedero)) +
+  geom_line(alpha = 0.6, linewidth = 0.7) +
+  theme_minimal(base_size = 12) +
+  labs(
+    title    = "Figura 3: Carga Individual de Garrapatas por Hospedero (Agregación Lognormal)",
+    subtitle = "Trayectorias individuales on-host durante los 140 días de la temporada activa",
+    x        = "Día de la Temporada (k)",
+    y        = "Garrapatas Totales en Hospedero (S + I)"
+  ) +
+  theme(legend.position = "none")
+```
+
+
